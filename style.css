@@ -780,3 +780,45 @@ dialog details summary{cursor:pointer;padding:14px 0;font-weight:600}
 
 .deal-image.missing img { display:none }
 .deal-image.missing > span[aria-hidden="true"] { display:block; padding:16px; text-align:center }
+
+.companion-choice {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+}
+.companion-preview {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 12px;
+}
+.companion-preview strong,
+.companion-preview small { display: block }
+.companion-preview small { margin-top: 2px; color: var(--sub) }
+.companion-emoji {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--soft);
+  font-size: 1.5rem;
+}
+.companion-note { color: var(--sub) }
+.companion-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: .9rem;
+}

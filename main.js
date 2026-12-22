@@ -1,4 +1,5 @@
 import { safetySignal } from "./safety.js";
+import { companionFor, companionPets } from "./companions.js";
 import { greeting } from "./welcome.js";
 import { meetsAge, minimumAge, contactDetails, parseContact, regions as phoneRegions } from "./identity.js";
 import { CapacitorHttp } from "@capacitor/core";
@@ -161,6 +162,7 @@ import {
   Layers,
   RotateCcw,
   Copy,
+  PawPrint,
 } from "lucide";
 import {
   roles,
@@ -530,7 +532,7 @@ function familyPage() {
       (
         p,
       ) => `<article class="card person"><div class="space"><div class="grow"><h2>${safe(p.label)} · ${p.age}</h2><p>${p.young ? placements[p.placement] : familyRoles[p.role]}${p.outside ? " · Lives elsewhere" : ""}</p></div>${btn("person:" + p.id, "", "Pencil", "circle", "Edit " + p.label)}</div>
- ${caution(p) ? `<div class="caution">Before claiming money, check which rules apply to this person. ${btn("guide:advice:" + p.id, "Find advice", "", "link")}</div>` : ""}
+ ${companionBadge(p.id)}${caution(p) ? `<div class="caution">Before claiming money, check which rules apply to this person. ${btn("guide:advice:" + p.id, "Find advice", "", "link")}</div>` : ""}
  ${p.young && p.age >= 16 && p.age < 20 ? `<small>${p.education ? "In education or training. Check the course." : "Check the leaving date."}</small>` : ""}
  ${list(routes(p, h, r), p) || "<p>Review the shared checklist below.</p>"}</article>`,
     )
@@ -555,6 +557,26 @@ function familyPage() {
       "Review drafts and reported progress.",
       "ClipboardList",
     )
+  );
+}
+function companionBadge(profileId) {
+  const pet = companionFor(data.companions, profileId);
+  return pet
+    ? `<div class="companion-badge" aria-label="Companion ${safe(pet.name)}"><span aria-hidden="true">${pet.emoji}</span><span>${safe(pet.name)}</span></div>`
+    : "";
+}
+function companionSettings() {
+  const people = household().people;
+  data.companions ??= {};
+  const options = companionPets.map((pet) => pet.name);
+  const profile = (id, label) => {
+    const current = companionFor(data.companions, id);
+    const selected = current?.name || "Do not show pet";
+    return `<article class="companion-choice"><div class="companion-preview" aria-live="polite"><span class="companion-emoji" aria-hidden="true">${current?.emoji || ""}</span><span><strong class="companion-name">${safe(selected)}</strong><small class="companion-description">${safe(companionPets.find((pet) => pet.name === selected)?.description || "")}</small></span></div>${select("companion_" + safe(id), label, options, selected)}</article>`;
+  };
+  modal(
+    "Companion pets",
+    `<p>Choose separately for this workspace profile and every household profile. ${persistent() ? "Choices are saved in the encrypted local workspace." : "This is a temporary session; enable encrypted saving to keep choices after you leave."}</p><form id="companionForm">${profile("self", "This profile")}${people.map((person) => profile(person.id, person.label)).join("") || "<p>Add a household profile to set a separate companion for that person.</p>"}<p class="companion-note">The companion is decorative. It does not read messages, monitor activity or make decisions.</p><button class="primary" type="submit">Save companion choices</button></form>`,
   );
 }
 function familyEdit() {
@@ -2438,7 +2460,7 @@ function livingAction(a, x, y) {
 function home() {
   let open = sorted().filter((x) => !x.done),
     matches = match(data).filter((s) => s.reasons.length);
-  return `<div class="split"><div><div class="hero"><button class="orb" data-a="voice" aria-label="Talk to Equora"><canvas></canvas></button><div class="eyebrow">Equora &nbsp; / &nbsp; ${data.offline ? "On device" : "Links enabled"}</div><h1>${lang()[7]}</h1></div>${ask()}
+  return `<div class="split"><div><div class="hero"><button class="orb" data-a="voice" aria-label="Talk to Equora"><canvas></canvas></button><div class="eyebrow">Equora &nbsp; / &nbsp; ${data.offline ? "On device" : "Links enabled"}</div>${companionBadge("self")}<h1>${lang()[7]}</h1></div>${ask()}
  ${emergencyButtons()}<div class="grid quick">${tile("find", lang()[8], "Compass") + tile("new", lang()[9], "Bell", "blue") + tile("scan", lang()[10], "ScanLine", "purple")}</div></div>
  <div><div id="watchResult"></div>${row("living:cash", "Monthly budget", fmt(totals(entries(), today6().slice(0, 7)).remaining) + " planned balance", "Wallet") + row("living:offer", "Deals & outings", "Groceries, family activities and gyms", "ShoppingBag") + section("Your next steps", "cases", "Applications")}
  <div class="card feature"><h2>${matches.length ? matches.length + " possible matches" : "Find support for you"}</h2><p>${matches.length ? "Review your circumstances against official guidance." : "Check benefits, discounts and grants in " + regions[data.region] + "."}</p>${btn(matches.length ? "find" : "profile", matches.length ? "Review matches" : "Check my profile", "ArrowRight")}</div>
@@ -2709,6 +2731,16 @@ document.addEventListener("change", event => {
   $("#login button[type=submit]").textContent = event.target.value ?
     "Continue with " + socialNames[event.target.value] : "Log in";
 });
+document.addEventListener("change", (event) => {
+  const select = event.target;
+  if (!select.matches("#companionForm select")) return;
+  const pet = companionPets.find((item) => item.name === select.value);
+  const preview = select.closest(".companion-choice")?.querySelector(".companion-preview");
+  if (!pet || !preview) return;
+  preview.querySelector(".companion-emoji").textContent = pet.emoji;
+  preview.querySelector(".companion-name").textContent = pet.name;
+  preview.querySelector(".companion-description").textContent = pet.description;
+});
 async function providerIdentity(provider) {
   if (!availableProviders.includes(provider)) throw Error("Use your local login.");
   const { subject, issuer } = await device.socialLogin({ provider });
@@ -2721,6 +2753,7 @@ function settings() {
     (persistent() && availableProviders.length ? btn("connections", "Linked sign-ins", "LockKeyhole", "secondary") : "") +
     (persistent() ? btn("guard:callers", "Caller labels", "Phone", "secondary") : "") +
     (persistent() ? btn("contact", data.contact ? "Email and phone" : "Add email and phone", "LockKeyhole", "secondary") : "") +
+    row("companions", "Companion pets", "Choose separately for this profile and household members", "PawPrint") +
     form(
       "prefs",
       select(
@@ -4023,6 +4056,8 @@ async function action(code) {
         "Save login details"));
     case "settings":
       return settings();
+    case "companions":
+      return companionSettings();
     case "setup":
       return setup();
     case "family":
@@ -4045,6 +4080,7 @@ async function action(code) {
       );
     case "forgetyes":
       household().people = household().people.filter((p) => p.id !== x);
+      if (data.companions) delete data.companions[x];
       return commit("Person removed", "Guide refreshed");
     case "guide":
       return guide(x, y);
@@ -4891,6 +4927,21 @@ async function handle(formEl) {
       await commit("Preferences updated", "Settings applied");
       if (native && persistent()) await alerts(data);
       return;
+    case "companionForm": {
+      const assignments = { self: "Do not show pet" };
+      const profiles = [{ id: "self", field: "companion_self" }, ...household().people.map((person) => ({
+        id: person.id,
+        field: "companion_" + person.id,
+      }))];
+      for (const profile of profiles) {
+        const value = v.get(profile.field);
+        assignments[profile.id] = companionPets.some((pet) => pet.name === value)
+          ? value
+          : "Do not show pet";
+      }
+      data.companions = assignments;
+      return commit("Companion choices updated", persistent() ? "Saved in encrypted workspace" : "Saved for this session");
+    }
     case "track":
       Object.assign(
         data.cases.find((c) => c.id === o.id),

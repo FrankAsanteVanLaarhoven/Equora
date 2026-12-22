@@ -27,6 +27,7 @@ Equora helps people organise household tasks, find public-service information, t
 - **Public-service discovery:** UK benefit, Jobcentre Plus and job-search routes, with local records and follow-up planning.
 - **Safety and scam support:** suspicious-message guidance, manually saved caller labels, incident notes and urgent-help shortcuts.
 - **Documents and accessibility tools:** camera/file text recognition, QR checks, on-device speech input where supported, and optional offline translation where platform models are available.
+- **Per-profile companions:** choose from the Codex, Dewey, Fireball, Hoots, Rocky, Seedy, Stacky, BSOD and Null Signal companions for the workspace profile or each household profile, or hide the pet. Choices are encrypted when local saving is enabled.
 - **Local privacy controls:** encrypted vault, optional device authentication, user-controlled reminders and local-only records.
 
 The app can prepare editable enquiries and response text. A draft is not sent automatically. Provider links, availability, prices and eligibility must be checked with the source before action.
@@ -91,6 +92,7 @@ See the dated [quality and acceptance records](docs/quality/) for scope, evidenc
 ## Development priorities
 
 - Complete real-device acceptance for authentication, encrypted storage recovery, OCR, translation, notifications, offline mode and accessibility.
+- Add original, platform-consistent companion artwork and verify the settings flow at mobile and desktop sizes.
 - Add consent-based review of user-selected email archives/accounts, with source-linked subscription and attention findings and unsent response drafts.
 - Define a user-controlled import route for message history; iOS applications cannot read every existing Messages conversation.
 - Complete live captions, provider-backed outcomes, caller/SMS protection and local assistant integrations.
