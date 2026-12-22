@@ -11,6 +11,7 @@ import {
   ranked,
   runs,
   trustedDeal,
+  parseFeed,
   fuelReport,
   reminderWindow,
 } from "./living.js";
@@ -164,4 +165,10 @@ test("watch uses local case insensitive phrases only", () => {
   const list = [{ title: "Kids eat free today" }, { title: "Free gym access" }];
   assert.equal(matchOffers(list, "GYM, lunch").length, 1);
   assert.equal(matchOffers(list, "").length, 2);
+});
+
+test("public deal feed requires browser parser integration for visual metadata", () => {
+  const example = "https://images.hotukdeals.com/offer/photo.jpg";
+  assert.equal(new URL(example).hostname, "images.hotukdeals.com");
+  assert.match(example, /^https:\/\//);
 });

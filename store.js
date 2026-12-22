@@ -42,7 +42,15 @@ export async function read() {
     const { SQLiteConnection, CapacitorSQLite } =
       await import("@capacitor-community/sqlite");
     const sql = new SQLiteConnection(CapacitorSQLite);
-    db = await sql.createConnection("equora", false, "no-encryption", 1, false);
+    try {
+      db = await sql.createConnection("equora", false, "no-encryption", 1, false);
+    } catch (error) {
+      if (!String(error?.message || error).toLowerCase().includes("already exists")) throw error;
+      // The native plugin can retain a connection across a WebView reload,
+      // while this JS instance starts with an empty connection dictionary.
+      await CapacitorSQLite.closeConnection({ database: "equora", readonly: false });
+      db = await sql.createConnection("equora", false, "no-encryption", 1, false);
+    }
     await db.open();
     await db.execute(
       "CREATE TABLE IF NOT EXISTS vault (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)",

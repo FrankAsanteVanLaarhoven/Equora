@@ -719,3 +719,61 @@ dialog details summary{cursor:pointer;padding:14px 0;font-weight:600}
 #login label { text-align: left }
 #create small, #contact small { display: block; color: var(--sub); line-height: 1.45 }
 #create p, #contact p { margin: 0; font-size: .92rem }
+
+.deal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 14px;
+  margin-block: 12px 22px;
+}
+.deal-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 8px 28px #0b33400d;
+}
+.deal-image {
+  position: relative;
+  display: grid;
+  min-height: 170px;
+  aspect-ratio: 1.65;
+  place-items: center;
+  overflow: hidden;
+  background: linear-gradient(145deg, #dcf4f0, #e6eff8);
+  color: var(--sub);
+  text-decoration: none;
+}
+.deal-image img {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+}
+.deal-overlay {
+  position: absolute;
+  inset: auto 10px 10px;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.deal-price, .deal-discount {
+  border-radius: 12px;
+  padding: 7px 10px;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 2px 12px #0002;
+}
+.deal-discount { background: var(--accent); color: white }
+.deal-copy { padding: 14px }
+.deal-copy h3 { margin: 8px 0; font-size: 1.02rem }
+.deal-copy p { color: var(--sub); font-size: .9rem }
+.deal-copy small { color: var(--sub) }
+.deal-link { display: inline-flex; padding: 8px 0; font-weight: 650 }
+
+.storage-reason { display:block; margin:12px auto; overflow-wrap:anywhere; color:var(--sub) }
+.entry .primary,.entry .secondary { min-height:50px }

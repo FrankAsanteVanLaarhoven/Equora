@@ -267,8 +267,22 @@ export function parseFeed(raw, days, now = Date.now()) {
       const url = trustedDeal(read("link")),
         title = read("title")?.slice(0, 165),
         at = Date.parse(read("pubDate"));
+      const media = read("media\:thumbnail") || read("media\:content") ||
+        n.querySelector("enclosure[type^='image/']")?.getAttribute("url") || "";
+      let image = "";
+      try {
+        const candidate = new URL(media);
+        if (candidate.protocol === "https:" && candidate.hostname === "images.hotukdeals.com")
+          image = candidate.href;
+      } catch {}
+      const rawDescription = read("description") || "";
+      const documentFragment = new DOMParser().parseFromString(rawDescription, "text/html");
+      const text = (documentFragment.body.textContent || "").replace(/\s+/g, " ").trim().slice(0, 420);
+      const currency = text.match(/(?:£|€|\$)\s?\d[\d,.]*/)?.[0] || "";
+      const percent = text.match(/\b\d{1,2}%\s?(?:off|discount)\b/i)?.[0] || "";
       return url && title && at <= now && at >= now - days * 86400000
-        ? [{ url, title, at }]
+        ? [{ url, title, at, image, summary: text, price: currency, discount: percent,
+             source: "HotUKDeals", where: new URL(url).hostname }]
         : [];
     })
     .sort((a, b) => b.at - a.at);

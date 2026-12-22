@@ -1134,12 +1134,30 @@ function aid(k, y) {
   if (k === "site") {
     if (locked || data.offline)
       throw Error("Links off. Unlock and enable connections if safe.");
+    const trusted = { nhs:"www.nhs.uk/nhs-services/mental-health-services/where-to-get-urgent-help-for-mental-health/", shout:"giveusashout.org/", frank:"talktofrank.com/", jobcentre:"www.gov.uk/contact-jobcentre-plus", jobsearch:"www.gov.uk/find-a-job" };
+    if (trusted[y]) return externalPlace("https://" + trusted[y]);
     return externalPlace("https://" + supportSites[y][1]);
   }
   const call999 = go("aid:dial:emergency", "999 · Open phone", "Phone");
   const privacy =
     "<small>A call may appear in phone history. Quick hide covers this screen only. It does not erase activity or lock the app.</small>";
   const back = btn("aid:home", "Back to emergency help", "", "secondary");
+  if (k === "wellbeing") return modal("Mental health support", quiet() +
+    "<p>Equora cannot predict suicide or assess clinical risk. If you or someone else may be in immediate danger, call 999 or go to A&E now.</p>" +
+    call999 + row("aid:dial:samaritans", "Call Samaritans 116 123", "Free listening support, any time", "Phone") +
+    row("aid:site:nhs", "NHS urgent mental health help", "NHS 111 mental health option", "ExternalLink") +
+    row("aid:site:shout", "Text SHOUT to 85258", "UK crisis text support", "MessageCircle") + privacy + back);
+  if (k === "substances") return modal("Drug and alcohol support", quiet() +
+    "<p>If someone is unconscious, having a seizure, struggling to breathe or may have overdosed, call 999 now. Do not leave them alone.</p>" + call999 +
+    row("aid:site:frank", "Talk to FRANK", "Drug information and local support", "ExternalLink") +
+    row("aid:site:nhs", "NHS alcohol support", "Treatment and local services", "ExternalLink") + privacy + back);
+  if (k === "jobs") return modal("Jobcentre and work support", quiet() +
+    row("aid:site:jobcentre", "Contact Jobcentre Plus", "Appointments, claims and local office", "ExternalLink") +
+    row("aid:site:jobsearch", "Find a job", "Official GOV.UK service", "BriefcaseBusiness") + privacy + back);
+  if (k === "risk") return modal("Safety check", quiet() +
+    "<p>This check looks for a few explicit urgent phrases. It cannot predict suicide, understand context reliably or replace a trained person.</p>" +
+    form("safetyCheck", '<label>Text to check<textarea name="text" rows="5" maxlength="2000" required></textarea></label>', "Check wording") +
+    "<p>Nothing is sent or saved unless you choose to make a local note.</p>" + back);
   if (k === "abuse")
     return modal(
       "Get help",
@@ -1159,7 +1177,7 @@ function aid(k, y) {
   return modal(
     "UK emergency help",
     quiet() +
-      `<div class="rescue">${call999}<p>Immediate danger, crime happening now or life-threatening illness? Call now. Do not wait for a map.</p>${row("aid:abuse", "I don’t feel safe", "Domestic abuse • silent 999 help", "ShieldCheck") + row("aid:medical", "Urgent medical help", "111 and Northern Ireland options", "Phone") + callButton("police") + privacy}${locked ? "<p>Unlock to use location or save a record.</p>" : row("life:places", "Find my position", "Only if safe • no automatic sharing", "MapPin") + row("life:incident", "Report an incident", "Police and neighbourhood resources", "FileWarning")}</div>`,
+      `<div class="rescue">${call999}<p>Immediate danger, crime happening now or life-threatening illness? Call now. Do not wait for a map.</p>${row("aid:abuse", "I don’t feel safe", "Domestic abuse • silent 999 help", "ShieldCheck") + row("aid:medical", "Urgent medical help", "111 and Northern Ireland options", "Phone") + row("aid:wellbeing", "Mental health and suicide support", "Urgent and listening services", "HeartHandshake") + row("aid:substances", "Drug and alcohol support", "Confidential advice and treatment", "LifeBuoy") + row("aid:jobs", "Jobcentre and work support", "Benefits, appointments and job search", "BriefcaseBusiness") + callButton("police") + privacy}${locked ? "<p>Unlock to use location or save a record.</p>" : row("life:places", "Find my position", "Only if safe • no automatic sharing", "MapPin") + row("life:incident", "Report an incident", "Police and neighbourhood resources", "FileWarning")}</div>`,
   );
 }
 const embedKey = import.meta.env.VITE_MAPS_EMBED_KEY;
@@ -2014,17 +2032,23 @@ async function save6(o) {
 function renderFresh(el, list) {
   if (!el.isConnected) return;
   fetched = list;
-  el.innerHTML =
-    list
-      .map((r, i) =>
-        row(
-          "result6:" + i,
-          r.title,
-          r.where || "Posted " + stamp(r.at),
-          "ExternalLink",
-        ),
-      )
-      .join("") || "<p>No matches. Try another search or a longer period.</p>";
+  el.innerHTML = list.length
+    ? '<div class="deal-grid">' + list.map((item, i) => {
+        const image = item.image
+          ? `<img src="${safe(item.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.deal-photo').classList.add('missing');this.remove()"><span aria-hidden="true">Offer photo unavailable</span>`
+          : '<span aria-hidden="true">Offer photo not supplied</span>';
+        const price = item.price ? `<strong class="deal-price">${safe(item.price)}</strong>` : "";
+        const discount = item.discount ? `<span class="deal-discount">${safe(item.discount)}</span>` : "";
+        const detail = item.summary ? `<p>${safe(item.summary)}</p>` : "";
+        return `<article class="deal-card">
+          <a class="deal-image" href="${safe(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="View ${safe(item.title)} at ${safe(item.source || "offer source")}">
+            ${image}<span class="deal-overlay">${price}${discount}</span></a>
+          <div class="deal-copy"><small>${safe(item.source || "Public offer")} · ${stamp(item.at)}</small>
+          <h3>${safe(item.title)}</h3>${detail}
+          <a class="deal-link" href="${safe(item.url)}" target="_blank" rel="noopener noreferrer">Check price, terms and availability ↗</a>
+          </div></article>`;
+      }).join("") + "</div>"
+    : "<p>No recent offers in this category. Try another category or check retailer offers.</p>";
   paint();
 }
 const feedCapable = () => native || location.origin === "http://127.0.0.1:4726";
@@ -3658,6 +3682,7 @@ async function action(code) {
     button.setAttribute("aria-label", button.textContent + " " + input.labels[0].textContent.toLowerCase());
     return;
   }
+  if (a === "retryStorage") return boot();
   if (a === "account") {
     if (locked) {
       if ($("#login")) return $("#login input").focus();
@@ -4525,6 +4550,14 @@ async function handle(formEl) {
     }
     case "testNumber":
       return checkNumber(phone(o.phone));
+    case "safetyCheck": {
+      const text = String(o.text || "").normalize("NFKC").toLowerCase();
+      const immediate = /\b(kill myself|end my life|suicide|overdose|taken too many|going to hurt (?:myself|them)|threatened to kill)\b/.test(text);
+      return modal(immediate ? "Please get a person involved now" : "Keep talking to someone you trust",
+        quiet() + (immediate ? "<p>These words may indicate urgent danger. Equora cannot tell what will happen. If anyone may be in immediate danger, call 999. For urgent mental health help in England, call 111 and choose the mental health option. You can also call Samaritans on 116 123.</p>" : "<p>No urgent phrase was matched. This does not mean everything is safe. If you are worried, contact someone you trust or a health professional.</p>") +
+        call999 + row("aid:wellbeing", "Mental health support", "NHS 111, Samaritans and crisis text", "HeartHandshake") +
+        (!locked ? btn("life:incident", "Make a private incident note", "FileText", "secondary") : "<p>Unlock to make a private note.</p>") + back);
+    }
     case "scanRisk": {
       const hits = inspect(o.message);
       return rescue(
@@ -4660,9 +4693,7 @@ async function handle(formEl) {
       try {
         data = await unlock(o.pass, o.key, o.identifier, check, verified);
       } catch {
-        throw Error(
-          "Unable to unlock. Check your login details and device authentication.",
-        );
+        throw Error("Unable to unlock. Check your details or use Sign up on this device.");
       }
       if (check) {
         data.ageLimit = minimumAge;
@@ -5142,13 +5173,18 @@ async function boot() {
           (needsFactor() ? field("key", "Separate key", "", "password", 'required autocomplete="off"') : ""),
           icon("LockKeyhole") + "Log in") +
         (authName ? `<small>${icon("Fingerprint")} If enabled, ${authName} or your device passcode comes next.</small>` : "")
-      : `<p>Keep your plans and documents together in an encrypted workspace on this device.</p>` +
+      : `<h2>Choose how to start</h2><p>Sign up creates a new encrypted workspace on this device. Log in opens an existing workspace here.</p>` +
         go("signup", "Sign up", "LockKeyhole") +
         btn("account", "Log in", "", "secondary") +
         btn("guest", "Continue without saving", "", "link"));
     paint();
-  } catch {
-    access.innerHTML = '<p role="alert">Could not open local storage. Check available space and reopen Equora.</p>';
+  } catch (error) {
+    const reason = String(error?.message || "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 180);
+    access.innerHTML = '<h1>Storage could not open</h1><p role="alert">Equora could not read its local workspace. Your saved data has not been deleted.</p>' +
+      (reason ? '<small class="storage-reason">' + safe(reason) + '</small>' : "") +
+      btn("retryStorage", "Try again", "RefreshCw", "primary") +
+      btn("guest", "Continue without saving", "", "secondary");
+    paint();
   }
 }
 boot();
