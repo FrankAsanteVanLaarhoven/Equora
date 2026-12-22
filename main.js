@@ -1,3 +1,4 @@
+import {refreshPublic,guidance,changelog,taxLogin} from "./hmrc-public.mjs";
 import { safetySignal } from "./safety.js";
 import { companionFor, companionPets } from "./companions.js";
 import { greeting } from "./welcome.js";
@@ -412,6 +413,7 @@ function fail(e) {
 }
 dialog.addEventListener("close", () => window.speechSynthesis?.cancel());
 function modal(title, body) {
+  taxRequest?.abort();
   clearGeo();
   window.speechSynthesis?.cancel();
   dialog.innerHTML = `<div class="space"><h2>${safe(title)}</h2>${btn("close", "", "X", "circle", "Close")}</div>${body}<div class="error" role="alert"></div>`;
@@ -420,6 +422,7 @@ function modal(title, body) {
   paint();
 }
 function close() {
+  taxRequest?.abort();
   clearGeo();
   dialog.close();
   dialog.innerHTML = "";
@@ -2802,7 +2805,9 @@ function passwordField(name, label, create = false) {
 }
 function contactFields() {
   const profile = data.contact;
-  const locale = new Intl.Locale(navigator.language).region;
+  let locale;
+  try { locale = new Intl.Locale(navigator.language).region; }
+  catch { locale = undefined; } // Keep manual selection for non-BCP-47 locales.
   const selected = profile?.country || locale;
   const options = phoneRegions().map(({code, name, dial}) =>
     `<option value="${code}" ${selected === code ? "selected" : ""}>${safe(name)} (+${dial})</option>`).join("");
@@ -3153,6 +3158,78 @@ function familyActions(x) {
     btn("family", "Household members", "UsersRound", "secondary")
   );
 }
+let taxRequest;
+function taxUpdates() {
+  if (!ukFor(data.region) || locked) return;
+  modal(
+    "HMRC updates",
+    "<p>Check Self Assessment guidance and changes to HMRC software. Personal deadlines require your HMRC account.</p>" +
+      (data.offline
+        ? "<p>External connections are off. Enable them in Settings to check for updates.</p>" +
+          btn("settings", "Settings", "Settings")
+        : "<p>Refresh contacts GOV.UK and GitHub. No tax records are sent.</p>" +
+          btn("hmrcRefresh", "Check public updates", "RefreshCw") +
+          '<div id="hmrcResults" role="status" aria-live="polite"></div>' +
+          go("hmrcAccount", "Sign in on GOV.UK", "ExternalLink") +
+          go("hmrcGuide", "Self Assessment guide", "ExternalLink") +
+          go("hmrcLog", "HMRC software changelog", "ExternalLink")) +
+      backLife("tax"),
+  );
+}
+async function checkTaxUpdates() {
+  const out = dialog.querySelector("#hmrcResults");
+  if (!out || data.offline || locked || !ukFor(data.region)) return;
+  taxRequest?.abort();
+  const controller = (taxRequest = new AbortController());
+  out.textContent = "Checking both sources…";
+  const [guide, changes] = await refreshPublic({
+    enabled: true,
+    request: async (url, options) => {
+      if (native) {
+        const response = await CapacitorHttp.get({
+          url, responseType: "text", disableRedirects: true,
+          connectTimeout: 4000, readTimeout: 5500,
+        });
+        const body = typeof response.data === "string" ? response.data : JSON.stringify(response.data);
+        return {ok: response.status === 200, text: async () => body};
+      }
+      if (feedCapable()) {
+        const key = new URL(url).hostname === "www.gov.uk" ? "guide" : "changes";
+        return fetch("/hmrc/" + key, {...options, headers: {"X-Equora": "feed"}});
+      }
+      return fetch(url, options);
+    },
+    signal: controller.signal,
+  });
+  if (!out.isConnected || locked || data.offline || controller.signal.aborted)
+    return;
+  out.innerHTML =
+    "<small>Checked " +
+    safe(new Date().toLocaleString("en-GB")) +
+    "</small>" +
+    (guide.status === "fulfilled"
+      ? "<p>" +
+        safe(guide.value.title) +
+        " · GOV.UK updated " +
+        safe(guide.value.updated) +
+        "</p>"
+      : "<p>GOV.UK update unavailable. Open the guide below.</p>") +
+    "<h3>Making Tax Digital</h3><p>Software updates can include sandbox tests. These dates are not filing deadlines.</p>" +
+    (changes.status === "fulfilled"
+      ? changes.value
+          .map(
+            (r) =>
+              "<p><strong>" +
+              safe(r.title) +
+              "</strong><br>" +
+              safe(r.date) +
+              " · " +
+              safe(r.note) +
+              "</p>",
+          )
+          .join("")
+      : "<p>HMRC updates unavailable. Open the changelog below.</p>");
+}
 function life(x) {
   const title = skills.find((v) => v[0] === x)?.[1],
     uk = ukFor(data.region);
@@ -3209,6 +3286,12 @@ function life(x) {
     familyActions(x) +
     (x === "tax" && uk
       ? row(
+          "hmrcUpdates",
+          "HMRC updates",
+          "Public guidance and software changes",
+          "Landmark",
+        ) +
+        row(
           "dates",
           "Self Assessment · 2025–26",
           "Review filing and payment dates",
@@ -3905,6 +3988,11 @@ async function action(code) {
       await commit("Record deleted", null, true);
       return life(record.type);
     }
+    case "hmrcUpdates": return taxUpdates();
+    case "hmrcRefresh": return checkTaxUpdates();
+    case "hmrcAccount": return externalPlace(taxLogin);
+    case "hmrcGuide": return externalPlace(guidance);
+    case "hmrcLog": return externalPlace(changelog);
     case "dates":
       return modal(
         "2025–26 • Self Assessment",
