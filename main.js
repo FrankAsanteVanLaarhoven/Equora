@@ -953,7 +953,11 @@ function helpPanel(k, y) {
     return updateRules(n, mode);
   }
 }
+function personalPhone() {
+  return Capacitor.getPlatform() === "ios" && !Capacitor.isPluginAvailable("EquoraGuard");
+}
 async function showRules() {
+  if (personalPhone()) return rescue("Call protection", "<p>This personal build cannot block calls or filter texts. You can still check suspicious messages manually. Automatic screening needs the separately signed extensions.</p>");
   const ios = Capacitor.getPlatform() === "ios";
   const state = native
     ? await Guard.status()
@@ -1024,6 +1028,7 @@ async function checkNumber(n) {
   );
 }
 async function updateRules(n, mode) {
+  if (personalPhone()) return rescue("Call protection", "<p>This personal build cannot block calls or filter texts. You can still check suspicious messages manually. Automatic screening needs the separately signed extensions.</p>");
   if (phone("+" + n) !== n || !["warn", "block", "remove"].includes(mode))
     throw Error("Invalid rule");
   if (native) await Guard.change({ number: n, mode });

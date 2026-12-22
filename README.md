@@ -1,5 +1,7 @@
 # Equora 0.6 · Money and family calendar
 
+For a physical phone, see [iPhone setup](workstation/iPhone.md). The deployment ZIP uses Start-iPhone.command. The browser release below is separate.
+
 ## Start here
 
 The release ZIP includes a prebuilt dist/index.html, so the live preview does not require npm, a package install or Jarvis. On macOS, open a terminal in the extracted Equora-0.6 folder and run the following command with Python 3 installed.
