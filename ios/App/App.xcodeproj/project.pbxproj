@@ -5,6 +5,11 @@
 	};
 	objectVersion = 48;
 	objects = {
+		E40400000000000000000007 = {isa = PBXContainerItemProxy; containerPortal = 504EC2FC1FED79650016851F; proxyType = 1; remoteGlobalIDString = E40400000000000000000000; remoteInfo = Calls; };
+		E40400000000000000000006 = {isa = PBXTargetDependency; target = E40400000000000000000000; targetProxy = E40400000000000000000007; };
+		E4040000000000000000001B = {isa = PBXContainerItemProxy; containerPortal = 504EC2FC1FED79650016851F; proxyType = 1; remoteGlobalIDString = E40400000000000000000014; remoteInfo = Messages; };
+		E4040000000000000000001A = {isa = PBXTargetDependency; target = E40400000000000000000014; targetProxy = E4040000000000000000001B; };
+		E40400000000000000000064 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (E40400000000000000000005,E40400000000000000000019, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 
 /* Begin PBXBuildFile section */
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -15,6 +20,10 @@
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		A084ECDBA7D38E1E42DFC39D /* Pods_App.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */; };
+		E40400000000000000000003 = {isa = PBXBuildFile; fileRef = E40400000000000000000002; };
+		E40400000000000000000005 = {isa = PBXBuildFile; fileRef = E40400000000000000000001; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E40400000000000000000017 = {isa = PBXBuildFile; fileRef = E40400000000000000000016; };
+		E40400000000000000000019 = {isa = PBXBuildFile; fileRef = E40400000000000000000015; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +39,10 @@
 		AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_App.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		AF51FD2D460BCFE21FA515B2 /* Pods-App.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.release.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig"; sourceTree = "<group>"; };
 		FC68EB0AF532CFC21C3344DD /* Pods-App.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.debug.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"; sourceTree = "<group>"; };
+		E40400000000000000000001 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = Calls.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E40400000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guard/Calls.swift; sourceTree = SOURCE_ROOT; };
+		E40400000000000000000015 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = Messages.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E40400000000000000000016 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guard/Messages.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -57,6 +70,8 @@
 			children = (
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
+				E40400000000000000000016,
+				E40400000000000000000002,
 				7F8756D8B27F46E3366F6CEA /* Pods */,
 				27E2DDA53C4D2A4D1A88CE4A /* Frameworks */,
 			);
@@ -66,6 +81,8 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				E40400000000000000000015,
+				E40400000000000000000001,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -105,17 +122,22 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				E40400000000000000000064,
 				9592DBEFFC6D2A0C8D5DEB22 /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				E4040000000000000000001A,
+				E40400000000000000000006,
 			);
 			name = App;
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
 		};
+		E40400000000000000000000 = {isa = PBXNativeTarget; buildConfigurationList = E4040000000000000000000A; buildPhases = (E40400000000000000000004, ); buildRules = (); dependencies = (); name = Calls; productName = Calls; productReference = E40400000000000000000001; productType = "com.apple.product-type.app-extension"; };
+		E40400000000000000000014 = {isa = PBXNativeTarget; buildConfigurationList = E4040000000000000000001E; buildPhases = (E40400000000000000000018, ); buildRules = (); dependencies = (); name = Messages; productName = Messages; productReference = E40400000000000000000015; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -148,6 +170,8 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				E40400000000000000000000,
+				E40400000000000000000014,
 			);
 		};
 /* End PBXProject section */
@@ -213,6 +237,8 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E40400000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (E40400000000000000000003, ); runOnlyForDeploymentPostprocessing = 0; };
+		E40400000000000000000018 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (E40400000000000000000017, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXVariantGroup section */
@@ -348,11 +374,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				INFOPLIST_FILE = App/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = Guard/App.entitlements;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.5;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.4.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = app.equora.local;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -368,11 +395,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				INFOPLIST_FILE = App/Info.plist;
+				CODE_SIGN_ENTITLEMENTS = Guard/App.entitlements;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.5;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.equora.local;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -381,6 +409,10 @@
 			};
 			name = Release;
 		};
+		E40400000000000000000008 = {isa = XCBuildConfiguration; buildSettings = { APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = Guard/App.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 4; INFOPLIST_FILE = Guard/Calls.plist; IPHONEOS_DEPLOYMENT_TARGET = 15.5; MARKETING_VERSION = 0.4.0; PRODUCT_BUNDLE_IDENTIFIER = app.equora.local.Calls; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+		E40400000000000000000009 = {isa = XCBuildConfiguration; buildSettings = { APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = Guard/App.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 4; INFOPLIST_FILE = Guard/Calls.plist; IPHONEOS_DEPLOYMENT_TARGET = 15.5; MARKETING_VERSION = 0.4.0; PRODUCT_BUNDLE_IDENTIFIER = app.equora.local.Calls; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+		E4040000000000000000001C = {isa = XCBuildConfiguration; buildSettings = { APPLICATION_EXTENSION_API_ONLY = YES;  CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 4; INFOPLIST_FILE = Guard/Messages.plist; IPHONEOS_DEPLOYMENT_TARGET = 15.5; MARKETING_VERSION = 0.4.0; PRODUCT_BUNDLE_IDENTIFIER = app.equora.local.Messages; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+		E4040000000000000000001D = {isa = XCBuildConfiguration; buildSettings = { APPLICATION_EXTENSION_API_ONLY = YES;  CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 4; INFOPLIST_FILE = Guard/Messages.plist; IPHONEOS_DEPLOYMENT_TARGET = 15.5; MARKETING_VERSION = 0.4.0; PRODUCT_BUNDLE_IDENTIFIER = app.equora.local.Messages; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -402,6 +434,8 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		E4040000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (E40400000000000000000008,E40400000000000000000009, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		E4040000000000000000001E = {isa = XCConfigurationList; buildConfigurations = (E4040000000000000000001C,E4040000000000000000001D, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = 504EC2FC1FED79650016851F /* Project object */;

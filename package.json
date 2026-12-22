@@ -1,6 +1,6 @@
 {
   "name": "equora",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Local support discovery and planning for iOS, Android and browsers",
   "scripts": {
     "test": "node --test",

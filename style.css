@@ -651,3 +651,10 @@ nav {
 .hero h1 {
   padding-inline: 4px;
 }
+.guardStart{width:100%;display:flex;align-items:center;justify-content:center;gap:.55rem;border:1px solid var(--line);border-radius:20px;padding:14px 8px;color:var(--accent);background:var(--soft);font-weight:700;margin:12px 0}
+.rescue{font-size:1.1rem;line-height:1.5;overflow-wrap:anywhere}
+.rescue .script{padding:1rem;border-radius:18px;background:var(--soft);color:var(--accent);font-size:1.18em;font-weight:650;margin:12px 0}
+.rescue ol{padding-inline-start:1.6em}.rescue li{margin-bottom:.8em}
+.rescue li::marker{color:var(--accent);font-weight:bold}
+.rescue .line{min-height:62px}.rescue .line small{font-size:.88em}
+.rescue .space{flex-wrap:wrap}.rescue strong{display:block;margin:12px 0}

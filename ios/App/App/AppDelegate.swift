@@ -63,6 +63,7 @@ import AVFoundation
 class EquoraBridge: CAPBridgeViewController {
  override func capacitorDidLoad() {
     bridge?.registerPluginInstance(DeviceTools())
+    bridge?.registerPluginInstance(EquoraGuard())
  }
 }
 
@@ -146,4 +147,64 @@ public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
   try? AVAudioSession.sharedInstance().setActive(false)
   if text.isEmpty {call.reject("No speech recognised")} else {call.resolve(["text":text])}
  }
+}
+
+import CallKit
+
+@objc(EquoraGuard)
+public class EquoraGuard: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "EquoraGuard"
+    public let jsName = "EquoraGuard"
+    public let pluginMethods = ["status", "change", "enable"].map {
+        CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
+    }
+    private let directory = "app.equora.local.Calls"
+    private let manager = CXCallDirectoryManager.sharedInstance
+    private var ruleFile: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.app.equora.local.guard")?.appendingPathComponent("rules.json")
+    }
+    private func read(_ url: URL) throws -> [String:String] {
+        if !FileManager.default.fileExists(atPath: url.path) { return [:] }
+        return try JSONDecoder().decode([String:String].self, from: Data(contentsOf: url))
+    }
+    @objc func status(_ call: CAPPluginCall) {
+        guard let file = ruleFile, let rules = try? read(file) else {
+            call.reject("Shared rules unavailable. Check App Group signing.")
+            return
+        }
+        manager.getEnabledStatusForExtension(withIdentifier: directory) { state, error in
+            let status = error != nil || state == .unknown ? "Call directory unavailable" : (state == .enabled ? "Call directory enabled" : "Call directory off")
+            call.resolve(["status":status, "rules":rules])
+        }
+    }
+    @objc func enable(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.manager.openSettings { error in
+                if let error = error { call.reject(error.localizedDescription) }
+                else { call.resolve() }
+            }
+        }
+    }
+    @objc func change(_ call: CAPPluginCall) {
+        guard let file = ruleFile, let number = call.getString("number"),
+              number.range(of:"^44[1-35789][0-9]{9}$", options:.regularExpression) != nil,
+              let mode = call.getString("mode"), ["warn","block","remove"].contains(mode) else {
+            call.reject("Check number or App Group signing.")
+            return
+        }
+        do {
+            var rules = try read(file)
+            rules[number] = mode == "remove" ? nil : mode
+            try JSONEncoder().encode(rules).write(to:file, options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+            var resources = URLResourceValues()
+            resources.isExcludedFromBackup = true
+            var url = file
+            try url.setResourceValues(resources)
+        } catch { call.reject("Could not update the rule file. Check settings."); return }
+        manager.reloadExtension(withIdentifier:directory) { error in
+            if error != nil {
+                call.reject("Saved locally. Phone update unconfirmed. Enable or toggle Equora in call settings, then check again.")
+            } else { call.resolve() }
+        }
+    }
 }

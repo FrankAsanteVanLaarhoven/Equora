@@ -1,3 +1,14 @@
+import { registerPlugin, Capacitor } from "@capacitor/core";
+import {
+  sources as safetySources,
+  debts,
+  contacts,
+  inspect,
+  scripts,
+  protectionIntent,
+  phone,
+  debtScript,
+} from "./protection.js";
 import {
   Scale,
   CarFront,
@@ -620,11 +631,357 @@ function worksheet(k, who) {
   );
 }
 
+const Guard = registerPlugin("EquoraGuard");
+const urgent = () =>
+  btn("guard:home", "Scam or debt help", "ShieldCheck", "guardStart");
+const safetyRow = (k, t, d = "", icon = "ShieldCheck") =>
+  row("guard:" + k, t, d, icon);
+const reference = (k) =>
+  safetyRow(
+    "link:" + k,
+    safetySources[k][0],
+    safetySources[k][1].split("/")[0],
+    "ExternalLink",
+  );
+const number = (k) => safetyRow("dial:" + k, ...contacts[k], "Phone");
+const debtLink = () => number("debt") + reference("help");
+const routeBar = () =>
+  ["ew", "sc", "ni"]
+    .map((k) =>
+      safetyRow(k, scripts[k][0], "Check enforcement powers", "Scale"),
+    )
+    .join("");
+const scriptBox = (s) => `<div class="script">“${safe(s)}”</div>`;
+function rescue(title, body, back = "home") {
+  modal(
+    title,
+    `<div class="rescue"><div id="readRescue">${body}</div>${btn("guard:read", "Read aloud / stop", "Volume2", "secondary")}${back ? btn("guard:" + back, "Back to help", "ShieldCheck", "secondary") : ""}</div>`,
+  );
+}
+function helpPanel(k, y) {
+  if (k === "read") {
+    const s = window.speechSynthesis;
+    if (s?.speaking) return s.cancel();
+    const voice = s
+      ?.getVoices()
+      .find((v) => v.localService && v.lang.startsWith("en"));
+    if (!voice)
+      throw Error("No local English voice. Use your device screen reader.");
+    const u = new SpeechSynthesisUtterance($("#readRescue").innerText);
+    u.voice = voice;
+    u.lang = voice.lang;
+    u.rate = 0.85;
+    s.speak(u);
+    return;
+  }
+  if (k === "link") {
+    if (locked || data.offline)
+      throw Error(
+        "Unlock and enable external links in Settings. Phone numbers still work offline.",
+      );
+    const url = "https://" + safetySources[y][1];
+    if (native) return Browser.open({ url });
+    return window.open(url, "_blank", "noopener,noreferrer");
+  }
+  if (k === "dial")
+    return rescue(
+      contacts[y][0],
+      `<p>UK · ${contacts[y][1]}. Use a safe phone. Your number may be visible. Calls may appear in your history.</p>` +
+        go("guard:ring:" + y, "Open phone app", "Phone"),
+    );
+  if (k === "ring") {
+    location.href = "tel:" + contacts[y][1].replaceAll(" ", "");
+    return;
+  }
+  const danger =
+    "<strong>UK • If you are in immediate danger, call 999.</strong>";
+  if (k === "home")
+    return rescue(
+      "Stay safe",
+      danger +
+        safetyRow(
+          "call",
+          "Someone is calling",
+          "What to say and when to hang up",
+          "PhoneCall",
+        ) +
+        safetyRow(
+          "door",
+          "Someone is at my door",
+          "Collector or enforcement officer?",
+          "House",
+        ) +
+        safetyRow(
+          "loss",
+          "I paid or shared details",
+          "Contact your bank now",
+          "Wallet",
+        ) +
+        safetyRow(
+          "text",
+          "Check a text or request",
+          "Look for warning signs on this device",
+          "Search",
+        ) +
+        safetyRow(
+          "debts",
+          "Help with a debt",
+          "Find the right person and plan",
+          "Scale",
+        ) +
+        safetyRow(
+          "report",
+          "Report a scam",
+          "Phone, text and fraud reporting",
+          "Phone",
+        ) +
+        safetyRow(
+          "rules",
+          "Call protection",
+          locked ? "Unlock to manage numbers" : "Warnings and blocking",
+          "ShieldCheck",
+        ) +
+        "<small>UK guidance. Equora cannot verify a caller or end an active call. Use your phone’s end-call button.</small>",
+      null,
+    );
+  if (Object.hasOwn(scripts, k)) {
+    const [t, quote, steps] = scripts[k];
+    const extra =
+      {
+        door:
+          routeBar() +
+          safetyRow("complaint", "Pressure or repeated visits") +
+          reference("agent"),
+        call:
+          safetyRow("loss", "I gave details or paid") +
+          number("bank") +
+          safetyRow("report", "Report the call") +
+          safetyRow("debts", "Check a debt"),
+        loss:
+          number("bank") +
+          safetyRow("report", "Report fraud") +
+          reference("bank"),
+      }[k] || reference(k) + debtLink();
+    return rescue(
+      t,
+      (k === "door" ? danger : "") +
+        scriptBox(quote) +
+        "<ol>" +
+        steps.map((s) => "<li>" + s + "</li>").join("") +
+        "</ol>" +
+        extra,
+    );
+  }
+  if (k === "report")
+    return rescue(
+      "Report in the UK",
+      danger +
+        "<p>Lost money or shared details? Contact your bank first. Use the number on your card or 159 for participating banks.</p>" +
+        number("bank") +
+        "<h3>Suspicious call</h3><p>Text the word Call followed by the displayed number to 7726. It may be spoofed. If withheld, contact your network.</p><h3>Suspicious SMS</h3><p>Forward the original text to 7726 using Messages. Do not open links. Follow your network’s instructions. This is separate from a police report.</p>" +
+        go("guard:sms", "Open Messages to 7726", "Phone") +
+        "<p>Review before sending. Equora sends nothing.</p>" +
+        number("report") +
+        number("police") +
+        reference("scam") +
+        reference("fraud"),
+    );
+  if (k === "sms") {
+    location.href = "sms:7726";
+    return;
+  }
+  if (k === "text")
+    return rescue(
+      "Check a message",
+      "<p>Describe what they want or paste a redacted text. Remove names, codes and account details. This check stays on this screen.</p>" +
+        form(
+          "scanRisk",
+          '<label>Message or caller request<textarea name="message" rows="5" spellcheck="false" autocomplete="off" maxlength="3500" required></textarea></label>',
+          "Check warning signs",
+        ),
+    );
+  if (k === "complaint")
+    return rescue(
+      "Unwanted pressure",
+      "<p>Keep dates, times, names, letters and what was said. Save call logs and messages. If you are threatened or in immediate danger, call 999.</p>" +
+        scriptBox(
+          "Please record this as a complaint. Repeated contact is causing distress. Please write to me instead and explain how you will investigate.",
+        ) +
+        "<p>Contact the firm through its official complaints process. Keep its reply. Check Ombudsman coverage and deadlines for regulated credit. Court and enforcement complaints have separate routes. Keep meeting deadlines.</p>" +
+        reference("complaint") +
+        reference("bailiff") +
+        debtLink(),
+    );
+  if (k === "budget")
+    return rescue(
+      "Monthly budget",
+      form(
+        "guardBudget",
+        [
+          "Take-home money including benefits",
+          "Essentials including housing, food and travel",
+          "Other priority payments not counted above",
+          "Reserve for irregular costs",
+        ]
+          .map((t, i) =>
+            field(
+              "b" + i,
+              t + " (£)",
+              "",
+              "number",
+              'min="0" step=".01" max="1000000" required',
+            ),
+          )
+          .join(""),
+        "Check balance",
+      ) +
+        '<div id="balance" role="status"></div><p>Use monthly totals. Figures disappear when you close. Ask a debt adviser before promising a payment.</p>' +
+        debtLink(),
+      "debts",
+    );
+  if (k === "debts")
+    return rescue(
+      "Debt help",
+      "<p>Check court, eviction and disconnection dates first. Get free advice today if one is near. A complaint or a request for time does not stop a deadline.</p>" +
+        safetyRow(
+          "budget",
+          "Check my monthly budget",
+          "Before making an offer",
+          "Wallet",
+        ) +
+        safetyRow("complaint", "Pressure or repeated calls") +
+        debtLink() +
+        debts
+          .map(([t, d], i) => safetyRow("debt:" + i, t, d, "Scale"))
+          .join("") +
+        reference("bill"),
+    );
+  if (k === "debt") {
+    const [title, who, what] = debts[y];
+    return rescue(
+      title,
+      "<strong>1. Contact " +
+        who +
+        "</strong><p>Use a number from your own records or an official service.</p><strong>2. Check your options</strong><p>" +
+        what +
+        "</p><strong>3. What to say</strong>" +
+        scriptBox(debtScript(+y)) +
+        "<strong>4. Follow up</strong><p>Save the reply. Protect food, housing, heating and urgent bills before offering payments. Ask an adviser about repayment and formal options where you live. Check fees, assets and credit consequences first.</p>" +
+        (locked
+          ? "<p>Unlock to save a plan.</p>"
+          : go("guard:plan:" + y, "Prepare follow-up", "CalendarDays")) +
+        debtLink() +
+        reference("pause") +
+        reference("options") +
+        reference("debtSc") +
+        reference("debtNI"),
+      "debts",
+    );
+  }
+  if (locked) throw Error("Unlock your workspace to manage protection.");
+  if (k === "plan") {
+    editLife("rights");
+    const fields = $("#lifeForm").elements;
+    fields.title.value = debts[y][0] + " · debt review";
+    fields.v0.value = debts[y][1];
+    fields.note.value = debts[y][2] + "\n" + debtScript(+y);
+    return;
+  }
+  if (k === "rules") return showRules();
+  if (k === "enable") return Guard.enable().then(() => showRules());
+  if (k === "apply") {
+    const [mode, n] = y.split("-");
+    return updateRules(n, mode);
+  }
+}
+async function showRules() {
+  const ios = Capacitor.getPlatform() === "ios";
+  const state = native
+    ? await Guard.status()
+    : {
+        status: "Browser preview • no incoming call access",
+        rules: data.callRules || {},
+      };
+  const entries = Object.entries(state.rules);
+  rescue(
+    "Call protection",
+    `<strong>${safe(state.status)}</strong><p>Only exact numbers you mark Block are requested for rejection. Spoofing and recycled numbers can cause missed calls. Never treat an unlisted caller as safe.</p>` +
+      (native
+        ? go(
+            "guard:enable",
+            ios
+              ? "Open call directory settings"
+              : "Request call screening role",
+            "Phone",
+          ) +
+          "<p>" +
+          (ios
+            ? "Turn on Equora in Call Blocking & Identification. For unknown SMS and MMS, enable Equora separately in Messages filtering. Check Junk for missed texts. iMessage is excluded."
+            : "Android 10+ screens eligible calls. Allow notifications for warnings. Android 11+ can warn on failed network verification. Contacts, hidden numbers and internet calls may bypass screening. Paste suspicious texts for review.") +
+          "</p><p>Rules are saved outside the locked vault in app storage so the phone can use them while locked. Remove rules here to clear them. Check phone settings if changes fail.</p>"
+        : "<p>Test a simulated call here. Real screening needs a supported mobile build.</p>") +
+      form(
+        "testNumber",
+        field(
+          "phone",
+          "UK number",
+          "",
+          "tel",
+          'required maxlength="25" autocomplete="off"',
+        ),
+        "Check number",
+      ) +
+      section("My numbers") +
+      (entries
+        .map(([n, mode]) =>
+          safetyRow(
+            "apply:remove-" + n,
+            "+" + n,
+            mode + " · tap to remove",
+            "Trash2",
+          ),
+        )
+        .join("") || "<p>No saved numbers.</p>") +
+      btn("guard:rules", "Refresh status", "", "secondary"),
+  );
+}
+async function checkNumber(n) {
+  const state = native ? await Guard.status() : { rules: data.callRules || {} };
+  rescue(
+    "+" + n,
+    "<strong>" +
+      ({ block: "On your block list", warn: "On your warning list" }[
+        state.rules[n]
+      ] || "Unknown • no list match") +
+      "</strong><p>Let unexpected calls go to voicemail. Verify through an independent number. The displayed number may belong to an innocent person.</p>" +
+      go("guard:apply:warn-" + n, "Warn on this number", "ShieldCheck") +
+      btn(
+        "guard:apply:block-" + n,
+        "Block this exact number",
+        "Phone",
+        "danger",
+      ) +
+      btn("guard:rules", "Return to list", "", "secondary"),
+  );
+}
+async function updateRules(n, mode) {
+  if (phone("+" + n) !== n || !["warn", "block", "remove"].includes(mode))
+    throw Error("Invalid rule");
+  if (native) await Guard.change({ number: n, mode });
+  else {
+    data.callRules ??= {};
+    if (mode === "remove") delete data.callRules[n];
+    else data.callRules[n] = mode;
+    await save(data);
+  }
+  return showRules();
+}
+
 function home() {
   let open = sorted().filter((x) => !x.done),
     matches = match(data).filter((s) => s.reasons.length);
   return `<div class="split"><div><div class="hero"><button class="orb" data-a="voice" aria-label="Talk to Equora"><canvas></canvas></button><div class="eyebrow">Equora &nbsp; / &nbsp; ${data.offline ? "On device" : "Links enabled"}</div><h1>${lang()[7]}</h1></div>${ask()}
- <div class="grid quick">${tile("find", lang()[8], "Compass") + tile("new", lang()[9], "Bell", "blue") + tile("scan", lang()[10], "ScanLine", "purple")}</div></div>
+ ${urgent()}<div class="grid quick">${tile("find", lang()[8], "Compass") + tile("new", lang()[9], "Bell", "blue") + tile("scan", lang()[10], "ScanLine", "purple")}</div></div>
  <div>${section("Your next steps", "cases", "Applications")}
  <div class="card feature"><h2>${matches.length ? matches.length + " possible matches" : "Find support for you"}</h2><p>${matches.length ? "Review your circumstances against official guidance." : "Check benefits, discounts and grants in " + regions[data.region] + "."}</p>${btn(matches.length ? "find" : "profile", matches.length ? "Review matches" : "Check my profile", "ArrowRight")}</div>
  ${data.region <= 3 ? card(row("life:housing", "Need somewhere safe tonight?", "Housing help and charity phone numbers", "House")) : ""}
@@ -1316,6 +1673,8 @@ async function saveRecord(o, v) {
 async function askChief(q) {
   q = q.trim();
   if (!q) return action("voice");
+  const protect = protectionIntent(q);
+  if (protect) return helpPanel(protect);
   const plan = chief(q);
   if (plan.includes("housing")) return life("housing");
   if (plan[0] === "terms" && /^define /i.test(q)) return dictionary(q.slice(7));
@@ -1599,6 +1958,8 @@ async function action(code) {
     f = data.files.find((f) => f.id === x),
     c = data.cases.find((c) => c.id === x),
     s = sources[Number(x)];
+  if (a === "guard") return helpPanel(x, y);
+  if (locked && a === "close") return close();
   if (locked) return;
   if (nav.some((n) => n[0] === a)) {
     page = a;
@@ -2279,7 +2640,38 @@ async function action(code) {
 async function handle(formEl) {
   const v = new FormData(formEl),
     o = Object.fromEntries(v);
+  if (locked && !["login", "scanRisk", "guardBudget"].includes(formEl.id))
+    return;
   switch (formEl.getAttribute("id")) {
+    case "guardBudget": {
+      const pennies = [o.b0, o.b1, o.b2, o.b3].map((v) =>
+        Math.round(Number(v) * 100),
+      );
+      const [income, ...costs] = pennies;
+      const left = costs.reduce((m, v) => m - v, income);
+      $("#balance").textContent =
+        (left < 0 ? "Monthly shortfall £" : "Monthly balance £") +
+        money(Math.abs(left)) +
+        (left <= 0
+          ? " • No spare money shown. Get free advice now."
+          : " • Check missing costs. This is not a payment recommendation.");
+      return;
+    }
+    case "testNumber":
+      return checkNumber(phone(o.phone));
+    case "scanRisk": {
+      const hits = inspect(o.message);
+      return rescue(
+        hits.length ? "Pause and verify" : "No obvious match",
+        (hits.length
+          ? "<ul>" + hits.map((t) => "<li>" + t + "</li>").join("") + "</ul>"
+          : "<p>This does not prove the message is genuine.</p>") +
+          "<p>Do not click, reply, transfer money or share a code. Use a trusted number to check the request.</p>" +
+          safetyRow("loss", "I shared details or paid") +
+          safetyRow("report", "How to report") +
+          safetyRow("text", "Check another message"),
+      );
+    }
     case "fees": {
       const totals = [0, 1].map((i) =>
         cost(
@@ -2737,7 +3129,7 @@ setInterval(() => {
 async function boot() {
   try {
     if (await read()) {
-      main.innerHTML = `<div class="page">${section("Unlock Equora") + form("login", field("pass", "Local passphrase", "", "password", 'required autocomplete="current-password"') + (needsFactor() ? field("key", "Separate key", "", "password", 'required autocomplete="off"') : ""), "Unlock")}</div>`;
+      main.innerHTML = `<div class="page">${urgent()}${section("Unlock Equora") + form("login", field("pass", "Local passphrase", "", "password", 'required autocomplete="current-password"') + (needsFactor() ? field("key", "Separate key", "", "password", 'required autocomplete="off"') : ""), "Unlock")}</div>`;
       return;
     }
     locked = false;

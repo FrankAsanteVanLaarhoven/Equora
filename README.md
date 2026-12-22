@@ -1,3 +1,57 @@
+# Equora 0.4 · Scam and debt help
+
+Start at **Scam or debt help** on Today or on the local unlock screen. No account is needed for public scripts, the budget worksheet or the text checker. The unlock screen does not reveal saved records, numbers or checklists. The app cannot bypass the device lock screen. Use fictional data during evaluation.
+
+## What this build does
+
+- Provides large-text guidance and optional local English read-aloud for incoming demands, people at the door, loss response and reporting. Tap End in the phone app yourself. Caller display can be impersonated. A displayed number is never identity evidence.
+- Separates ordinary collection from legal enforcement across UK jurisdictions. Covers ten debt groups, complaint routes, a temporary monthly budget and editable follow-ups under Rights & advice. Enter the actual notice date and review reminders separately. A draft, dispute or complaint does not extend a deadline. This is general information, not legal representation, regulated debt advice or a decision about liability.
+- Checks user-entered text locally with English rules. No read permission for contacts, inbox or call logs is added. The checker does not retain message text or budget entries in Equora. Avoid pasting credentials. Device keyboards, clipboard history and screen sharing are outside Equora's control. Report actions use the dialler, Messages or an official site and require review. No call, complaint, SMS or payment is submitted in the background.
+- UK rule list accepts supported 11-digit numbers in national or international format. It excludes short codes. A spoofed, recycled or reassigned number can block a legitimate call. Remove a rule by tapping the saved entry. Never test with real emergency services. Users can reverse screening at system level. No cloud reputation provider or predictive model is connected.
+
+## Native validation required
+
+The standalone HTML simulates the number list. The browser cannot intercept calls or incoming messages. Native operating systems keep a separate list so calls can be screened while the workspace is locked. It contains plain phone numbers and modes outside the encrypted vault. No caller names, full call history or message bodies are copied there. Remove rules before handing over a device. All household members with workspace access can manage the same device list.
+
+1. Run the Mac preflight below before any installation. Use a dedicated test device. Manual signing and provisioning are required on iOS. Register app.equora.local, app.equora.local.Calls and app.equora.local.Messages or replace these identifiers consistently. Assign the same team and group.app.equora.local.guard to the host and Calls extension. Check both extensions are embedded. Confirm the call directory reload succeeds. If it fails disable screening in Settings until reconciled. A local rule does not prove the OS applied it.
+2. iOS 15.5+ uses a Call Directory identification label or block rule for matching numbers. Enable separately in Phone settings. Enable Equora in Messages filtering only if desired. The local English filter requires pressure and a high-risk extraction request. It can send eligible unknown SMS/MMS to Junk. It cannot inspect iMessage or known-contact threads. Check Junk for legitimate messages. No arbitrary pop-up or live call termination.
+3. Android 10+ requires selecting Equora for caller ID and spam. This can replace your current screening app. Grant notifications for warnings. Disable or change the role in Default apps. Only the explicit block mode rejects. Failed carrier verification on Android 11+ is a warning signal only. Screening is subject to system eligibility. Warning visibility and timing depend on device settings. Android SMS analysis uses manual input. No default SMS app takeover or notification monitoring.
+4. On Linux, Node tests, four Chromium scripts and project sync passed. The Android decision class and service compiled against API 35 framework classes. The standalone Java checks ran with assertions enabled. Xcode target structure and plists parsed. The full Android app, Capacitor bridge, Swift builds, signing, real incoming calls and SMS have not been validated on hardware.
+
+## Acceptance checks before a pilot
+
+Use consenting test numbers and dummy messages. Test at least 20 calls per platform, including numbers marked Warn, Block, unlisted, permission denied, role removed and reopened after a reboot. Test at least 50 benign and 50 seeded risky texts and review every false positive. Do not infer clinical or population effectiveness from these samples.
+
+- Require zero unintended rejections and zero blocked calls after confirmed removal. Record warning delivery and Android response latency. Target p95 below one second and all responses within five seconds.
+- Require no automatic transfer of message text, no unapproved report or call and no exposure of saved numbers on the locked help screen.
+- Test large type and screen readers with older adults. Aim for at least nine of ten participants to find the hang-up guidance within 15 seconds without prompting. Rework any confusing action before release.
+- Require jurisdiction-specific review by a UK debt adviser, a privacy assessment and hardware sign-off before public distribution.
+
+## Sources reviewed 22 December 2026
+
+- [Debt collection complaints](https://www.financial-ombudsman.org.uk/consumers/complaints-can-help/credit-borrowing-money/debt-collecting)
+- [Bailiff complaints in England and Wales](https://www.gov.uk/your-rights-bailiffs/how-to-complain-about-a-bailiff)
+- [Debt options in Northern Ireland](https://www.moneyhelper.org.uk/en/money-troubles/dealing-with-debt/options-for-clearing-your-debts-northern-ireland)
+- [Debt options in Scotland](https://www.moneyhelper.org.uk/en/money-troubles/dealing-with-debt/options-for-clearing-your-debts-scotland.html)
+- [Prioritise bills](https://www.moneyhelper.org.uk/en/everyday-money/credit/how-to-prioritise-your-debts)
+- [Find free debt advice](https://www.moneyhelper.org.uk/en/money-troubles/dealing-with-debt/debt-advice-locator)
+- [Debt collectors at home](https://www.stepchange.org/debt-info/debt-collection/home-visits-from-debt-collectors.aspx)
+- [Bailiff powers](https://www.gov.uk/your-rights-bailiffs)
+- [Sheriff officers](https://www.mygov.scot/sheriff-officer-powers-rights/entering-your-home-work)
+- [Enforcement of Judgments Office](https://www.justice-ni.gov.uk/articles/enforcement-judgments-office)
+- [Debt options in England and Wales](https://www.gov.uk/options-for-dealing-with-your-debts)
+- [Breathing Space in England and Wales](https://www.gov.uk/options-for-dealing-with-your-debts/breathing-space)
+- [Report Fraud](https://www.reportfraud.police.uk/)
+- [Reporting calls and texts](https://www.ofcom.org.uk/phones-and-broadband/scam-calls-and-messages/what-to-do-about-a-scam-call-text-or-message)
+- [Check participating banks](https://stopscamsuk.org.uk/our-programmes/159-phone-number/)
+- [StepChange telephone help](https://www.stepchange.org/Contact-us.aspx)
+- [National Debtline on old debts in England and Wales](https://nationaldebtline.org/get-information/guides/statute-barred-debts-ew/)
+- [Android screening API](https://developer.android.com/reference/android/telecom/CallScreeningService)
+- [Apple call directory](https://developer.apple.com/documentation/callkit/identifying-and-blocking-calls)
+- [Apple SMS and MMS filtering](https://developer.apple.com/documentation/identitylookup/sms-and-mms-message-filtering)
+
+Earlier release notes and simulator setup follow.
+
 # Equora 0.3 · Household organiser
 
 Use fictional data. This is an engineering preview with a shared local workspace. For the web demo open Equora-0.3.html in a current desktop browser or run the project locally as described below. Start under Tools → Life management. On the home screen try “I have nowhere to sleep”, “define probate”, “my car insurance”, “childcare” or “change my address”. Urgent UK numbers are on the housing card without an account in temporary mode. No automatic calls.
