@@ -658,3 +658,14 @@ nav {
 .rescue li::marker{color:var(--accent);font-weight:bold}
 .rescue .line{min-height:62px}.rescue .line small{font-size:.88em}
 .rescue .space{flex-wrap:wrap}.rescue strong{display:block;margin:12px 0}
+.aidbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.aidbar .guardStart{line-height:1.24;font-size:.91rem;min-height:56px}
+.aidbar .guardStart:first-child{color:light-dark(#99223d,#ffa5b6);background:color-mix(in srgb,#db3454 9%,var(--paper))}
+.quiet{position:sticky;top:0;z-index:4;display:flex;gap:.6rem;background:var(--ink);color:var(--bg);width:100%;padding:12px;justify-content:center;border-radius:14px;align-items:center;margin:0 0 12px}
+#curtain{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;text-align:center;z-index:99999}
+#curtain time{font-size:clamp(2rem,10vw,5rem);font-weight:300}
+#mapActions[hidden]{display:none}
+#layer iframe,#earth{width:100%;height:320px;border:none;border-radius:18px;isolation:isolate;margin:12px 0}
+#fix{margin:14px 0;font-variant-numeric:tabular-nums}
+dialog details summary{cursor:pointer;padding:14px 0;font-weight:600}
+#earth a{color:#14212d}

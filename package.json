@@ -1,6 +1,6 @@
 {
   "name": "equora",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Local support discovery and planning for iOS, Android and browsers",
   "scripts": {
     "test": "node --test",
@@ -21,11 +21,13 @@
     "@capacitor/cli": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/geolocation": "7.1.8",
     "@capacitor/ios": "^7.6.11",
     "@capacitor/local-notifications": "^7.0.7",
     "@capacitor/share": "^7.0.4",
     "gsap": "^3.12.5",
     "jsqr": "^1.4.0",
+    "leaflet": "1.9.4",
     "lucide": "^0.468.0",
     "prettier": "^3.10.3",
     "qrcode": "^1.5.4",

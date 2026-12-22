@@ -1031,3 +1031,162 @@ export function scoreChanges(rows) {
     ];
   });
 }
+
+skills.push(
+  [
+    "sos",
+    "Emergency help",
+    "Siren",
+    /\b999\b|\b111\b|emergenc|domestic (abuse|violence)|unsafe at home|being hurt|partner hit|coercive control/i,
+  ],
+  [
+    "places",
+    "Maps & location",
+    "MapPin",
+    /\bmaps?\b|satellite|street view|where am i|\blocation\b|navigate|directions/i,
+  ],
+  [
+    "incident",
+    "Crime & incidents",
+    "FileWarning",
+    /crime|incident|burglary|stolen|neighbourhood watch|report theft/i,
+  ],
+  [
+    "away",
+    "Going away",
+    "Plane",
+    /going away|holiday note|house sitt|pet sitt|away note/i,
+  ],
+  [
+    "trades",
+    "Find a trade",
+    "Wrench",
+    /\bdiy\b|plumb|electrician|builder|rubbish|waste (removal|carrier|collect)|handyman|checkatrade|tradesperson/i,
+  ],
+  [
+    "exchange",
+    "Marketplace",
+    "ShoppingBag",
+    /marketplace|market place|freecycl|freegle|giv(e|ing) away|sell my|donate stuff/i,
+  ],
+);
+guide(
+  "trades",
+  "check",
+  "Checkatrade",
+  "Search by trade and postcode. Check the individual business, references, insurance and written quote.",
+  "www.checkatrade.com/",
+);
+guide(
+  "trades",
+  "trustmark",
+  "TrustMark search",
+  "Check the registered business and the work it is registered for.",
+  "www.trustmark.org.uk/homeowner/find-a-tradesperson",
+);
+guide(
+  "trades",
+  "competent",
+  "Building and electrical work",
+  "Check whether the proposed work needs approval and what certificates you should receive.",
+  "building-regulations-approval/use-a-competent-person-scheme",
+  "01",
+);
+guide(
+  "trades",
+  "gasSafe",
+  "Gas Safe Register",
+  "Check the engineer and the work shown on their card before gas work begins.",
+  "www.gassaferegister.co.uk/",
+);
+guide(
+  "trades",
+  "diy",
+  "DIY and improvements",
+  "Check approvals before beginning work. Leave gas, unsafe wiring and structural hazards to qualified professionals.",
+  "building-regulations-approval",
+  "01",
+);
+guide(
+  "trades",
+  "large",
+  "Council bulky waste collection",
+  "Check what your council takes, the price and when to put items out.",
+  "collection-large-waste-items",
+);
+[
+  "environment.data.gov.uk/public-register/view/search-waste-carriers-brokers",
+  "naturalresources.wales/permits-and-permissions/check-a-waste-carrier/?lang=en",
+  "www2.sepa.org.uk/wastecarriers/",
+  "www.daera-ni.gov.uk/articles/introduction-public-registers",
+].forEach((url, i) =>
+  guide(
+    "trades",
+    "waste" + i,
+    "Waste carrier register",
+    "Check the trading name and carrier registration with the regulator. Keep the quote and a receipt showing who took the waste.",
+    url,
+    String(i),
+  ),
+);
+guide(
+  "incident",
+  "policeEW",
+  "Report to police online",
+  "For non-emergencies in England and Wales. Use 999 for immediate danger or a crime in progress.",
+  "www.police.uk/pu/contact-us/what-and-how-to-report/how-to-report/",
+  "01",
+);
+guide(
+  "incident",
+  "policeSc",
+  "Police Scotland",
+  "Check reporting options for non-urgent incidents in Scotland.",
+  "www.scotland.police.uk/contact-us/",
+  "2",
+);
+guide(
+  "incident",
+  "policeNI",
+  "Police Service of Northern Ireland",
+  "Choose the appropriate non-emergency reporting route.",
+  "www.psni.police.uk/report",
+  "3",
+);
+guide(
+  "incident",
+  "watch",
+  "Neighbourhood Watch",
+  "Find a local group. Report incidents to police directly. Do not post accusations or identifying information.",
+  "www.ourwatch.org.uk/joinNW",
+  "01",
+);
+guide(
+  "incident",
+  "nearby",
+  "Local policing",
+  "Check your area, local priorities and police contact details.",
+  "www.police.uk/pu/your-area/",
+  "01",
+);
+guide(
+  "exchange",
+  "freegle",
+  "Freegle",
+  "Give useful items away or request something locally.",
+  "www.ilovefreegle.org/",
+);
+guide(
+  "exchange",
+  "freecycle",
+  "Freecycle",
+  "Find your local reuse group.",
+  "www.freecycle.org/",
+);
+guide(
+  "exchange",
+  "ebay",
+  "eBay UK",
+  "Use the platform’s messaging and payment protections. Do not trust payment screenshots.",
+  "www.ebay.co.uk/",
+);

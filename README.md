@@ -1,3 +1,61 @@
+# Equora 0.5 · Emergency help and community tools
+
+Use sample data. This preview is not an emergency dispatch service. In the UK call 999 directly for immediate danger or a life-threatening emergency. Do not wait for the app, a GPS fix or a web page.
+
+## Quick start
+
+Choose Emergency help on Today or at Equora's unlock prompt. Public phone numbers and guidance work without signing in. This does not bypass your device lock. The call buttons request the phone app. Connections, operating system restrictions and device capabilities vary. If a device is monitored use a safer one where possible. Quick hide covers the screen with a clock. It does not remove history, erase call logs, lock the vault, stop device surveillance or disguise an installation. Equora does not automatically contact a partner, relative, police or other third party.
+
+Open Tools for the following workflows.
+
+- Maps & location. Use Find me for one fix or Follow me for foreground updates. The accuracy is an estimate. Check the time and surroundings. Stop updates freezes the last point. Share a point stops following and shows a one-time Google Maps link, with an explicit handoff to the share sheet or manual copy. Recipients may retain or forward it. A manual pin is also available. With external access off, you can read coordinates and use the user-initiated share action. OS location providers, keyboards and share destinations are outside app connection controls.
+- To see layers enable external access in Settings. Select a point, then a layer. OpenStreetMap receives the area and marker. NASA GIBS provides regional MODIS Terra imagery requested for two days earlier. Clouds, delays and missing tiles are possible. These layers can update while following. The location session clears on close or page hiding. The system browser or map provider may retain activity. Satellite HD, Street View and directions open Google Maps. Directions exclude the selected pin unless explicitly included. Google may use its own permissions. No embedded routing engine. An optional additional Street View iframe appears only in builds with VITE_MAPS_EMBED_KEY. Use a website-restricted Maps Embed API key only on an approved deployment. Client configuration is public. No key is supplied here.
+- Crime & incidents. Contact police through official channels. Saving a note or reviewing a summary sends nothing. Only retain notes on a safe device where you control access. The household vault is shared. Never enter sensitive details in record names or reminders. The Crime watch card uses data.police.uk historical records near a selected point rounded to two decimal places. Coordinates are still sensitive. The app displays only counts by category for the returned month. No live warnings, accusations, suspect tracking or predictions. Coverage and completeness vary. Scotland uses separate resources.
+- Going away. Prepare a checklist for house care, post, medicines, pets and check-ins. Review reminders before scheduling. Do not store key locations, passcodes or insecure travel plans. Trips are never included in item exports.
+- Find a trade. Start a job checklist or open a directory under Guidance. Confirm qualifications, insurance, written prices, register entries and references independently. Directory inclusion is not proof of a particular contractor's suitability.
+- Marketplace. Create and search local listings, including Give away, Sell and Wanted. Open a saved item, preview the text card and share with a chosen recipient. Receive an item card accepts the text for review before saving. Cards contain title, offer type, applicable price, condition, broad area and status. Check for identifying details before sharing. No shared server, identity verification, automatic synchronisation, public listing or payment processing. A recipient's saved copy does not change when you update yours.
+
+## Release checks
+
+The build and Capacitor sync passed in Linux. npm test passed 40 tests. Five Playwright scripts passed using Chromium, including test_community.py with simulated GPS, a stub share target and fixture map and police responses. Separate HTTP checks reached NASA tiles, the OpenStreetMap embed and the police API. Gas Safe Register, Police.uk reporting and local policing, PSNI reporting and eBay UK blocked automated HTTP checks. Review these manually before launch. The HTML depends on browser support for secure context and device APIs. The Xcode and Android projects have not been signed, installed or tested here.
+
+Before any field pilot run the Mac preflight below. Verify on both iOS and Android with limited, denied and revoked location access. Test five repeated foreground and background cycles per platform. Require zero position updates after leaving, zero unapproved sends, zero private fields in item cards and zero automatic network requests from the emergency page. Verify deep links with non-emergency test contacts only. Have UK specialist services review support wording and privacy risks before release.
+
+## References checked 22 December 2026
+
+- [GP out of hours • Northern Ireland](https://www.nidirect.gov.uk/articles/gp-out-hours-service)
+- [Domestic abuse support](https://www.gov.uk/guidance/domestic-abuse-how-to-get-help)
+- [NHS 111 online • England](https://111.nhs.uk/)
+- [NHS 111 Wales](https://111.wales.nhs.uk/)
+- [NHS 24 Scotland](https://www.nhs24.scot/111/)
+- [Checkatrade](https://www.checkatrade.com/)
+- [TrustMark search](https://www.trustmark.org.uk/homeowner/find-a-tradesperson)
+- [Building and electrical work](https://www.gov.uk/building-regulations-approval/use-a-competent-person-scheme)
+- [Gas Safe Register](https://www.gassaferegister.co.uk/)
+- [DIY and improvements](https://www.gov.uk/building-regulations-approval)
+- [Council bulky waste collection](https://www.gov.uk/collection-large-waste-items)
+- [Waste carrier register](https://environment.data.gov.uk/public-register/view/search-waste-carriers-brokers)
+- [Waste carrier register](https://naturalresources.wales/permits-and-permissions/check-a-waste-carrier/?lang=en)
+- [Waste carrier register](https://www2.sepa.org.uk/wastecarriers/)
+- [Waste carrier register](https://www.daera-ni.gov.uk/articles/introduction-public-registers)
+- [Report to police online](https://www.police.uk/pu/contact-us/what-and-how-to-report/how-to-report/)
+- [Police Scotland](https://www.scotland.police.uk/contact-us/)
+- [Police Service of Northern Ireland](https://www.psni.police.uk/report)
+- [Neighbourhood Watch](https://www.ourwatch.org.uk/joinNW)
+- [Local policing](https://www.police.uk/pu/your-area/)
+- [Freegle](https://www.ilovefreegle.org/)
+- [Freecycle](https://www.freecycle.org/)
+- [eBay UK](https://www.ebay.co.uk/)
+- [Silent Solution](https://www.policeconduct.gov.uk/our-work/key-areas-of-work/silent-solution)
+- [Refuge on safety apps](https://refuge.org.uk/news/the-benefits-and-dangers-of-safety-apps/)
+- [Police API](https://data.police.uk/docs/method/crime-street/)
+- [OpenStreetMap attribution](https://www.openstreetmap.org/copyright)
+- [NASA GIBS](https://www.earthdata.nasa.gov/platforms/gibs)
+- [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)
+- [Maps Embed API](https://developers.google.com/maps/documentation/embed/embedding-map)
+
+Earlier versions and build instructions follow.
+
 # Equora 0.4 · Scam and debt help
 
 Start at **Scam or debt help** on Today or on the local unlock screen. No account is needed for public scripts, the budget worksheet or the text checker. The unlock screen does not reveal saved records, numbers or checklists. The app cannot bypass the device lock screen. Use fictional data during evaluation.

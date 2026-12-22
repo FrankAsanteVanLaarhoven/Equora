@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSLocationWhenInUseUsageDescription</key><string>Show your position only when you choose Find me. Sharing requires a separate action.</string>
+    <key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>Equora uses your location while you use the map. No background tracking.</string>
 	<key>NSMicrophoneUsageDescription</key><string>Dictate an Equora command on this device.</string>
 	<key>NSSpeechRecognitionUsageDescription</key><string>Transcribe your command with on-device recognition.</string>
 	<key>NSFaceIDUsageDescription</key><string>Confirm your identity to unlock your local workspace.</string>

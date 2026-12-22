@@ -1,3 +1,20 @@
+import { Geolocation } from "@capacitor/geolocation";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { Siren, EyeOff, Navigation, Share2, Wrench, FileWarning } from "lucide";
+import {
+  lines,
+  supportSites,
+  coordinates,
+  box,
+  crimeSummary,
+  crimeURL,
+  mapURL,
+  modes as offers,
+  states,
+  listing,
+  parseListing,
+} from "./community.js";
 import { registerPlugin, Capacitor } from "@capacitor/core";
 import {
   sources as safetySources,
@@ -148,6 +165,12 @@ import QR from "qrcode";
 import jsQR from "jsqr";
 import { orb, stop } from "./orb.js";
 const icons = {
+  Siren,
+  EyeOff,
+  Navigation,
+  Share2,
+  Wrench,
+  FileWarning,
   ...glyphs,
   Scale,
   CarFront,
@@ -357,6 +380,7 @@ function fail(e) {
 }
 dialog.addEventListener("close", () => window.speechSynthesis?.cancel());
 function modal(title, body) {
+  clearGeo();
   window.speechSynthesis?.cancel();
   dialog.innerHTML = `<div class="space"><h2>${safe(title)}</h2>${btn("close", "", "X", "circle", "Close")}</div>${body}<div class="error" role="alert"></div>`;
   if (!dialog.open) dialog.showModal();
@@ -364,6 +388,7 @@ function modal(title, body) {
   paint();
 }
 function close() {
+  clearGeo();
   dialog.close();
   dialog.innerHTML = "";
 }
@@ -977,11 +1002,398 @@ async function updateRules(n, mode) {
   return showRules();
 }
 
+const emergencyButtons = () =>
+  `<div class="aidbar">${btn("aid:home", "Emergency help", "Siren", "guardStart") + urgent()}</div>`;
+const callButton = (k) =>
+  row("aid:dial:" + k, lines[k][1], lines[k][0], "Phone");
+const aidLink = (k) =>
+  row(
+    "aid:site:" + k,
+    supportSites[k][0],
+    supportSites[k][1].split("/")[0],
+    "ExternalLink",
+  );
+const quiet = () => btn("aid:hide", "Quick hide", "EyeOff", "quiet");
+function aid(k, y) {
+  if (k === "hide") {
+    close();
+    if ($("#ask input")) $("#ask input").value = "";
+    const cover = document.createElement("div");
+    cover.id = "curtain";
+    cover.innerHTML = `<time>${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>${btn("aid:resume", "Continue", "", "secondary")}</div>`;
+    document.body.append(cover);
+    $("#shell").inert = true;
+    cover.querySelector("button").focus();
+    return;
+  }
+  if (k === "resume") {
+    $("#curtain")?.remove();
+    $("#shell").inert = false;
+    return;
+  }
+  if (k === "dial" && Object.hasOwn(lines, y)) {
+    location.href = "tel:" + lines[y][0].replaceAll(" ", "");
+    return;
+  }
+  if (k === "site") {
+    if (locked || data.offline)
+      throw Error("Links off. Unlock and enable connections if safe.");
+    return externalPlace("https://" + supportSites[y][1]);
+  }
+  const call999 = go("aid:dial:emergency", "999 · Open phone", "Phone");
+  const privacy =
+    "<small>A call may appear in phone history. Quick hide covers this screen only. It does not erase activity or lock the app.</small>";
+  const back = btn("aid:home", "Back to emergency help", "", "secondary");
+  if (k === "abuse")
+    return modal(
+      "Get help",
+      quiet() +
+        `<div class="rescue">${call999}<p>In immediate danger, call 999 now. Ask for police and give your location if you can.</p><p>On a mobile, if you cannot speak, listen and press <b>55 when prompted</b> to reach police. This does not send your location. On a landline, stay on the line and follow the operator. The 55 system is for mobiles.</p>${privacy}<p>You are not to blame. If this phone may be monitored, use a safer device. If safe, move towards an exit or a trusted person. Do not confront the person hurting you.</p><p>Use a safe phone to plan with an adviser. This page saves no report and sends no location.</p>${["england", "wales", "scotland", "ni", "men"].map(callButton).join("") + aidLink("abuse") + back}</div>`,
+    );
+  if (k === "medical")
+    return modal(
+      "Urgent medical help",
+      call999 +
+        "<p>Call 999 for a life-threatening emergency. For urgent help that cannot wait, use the service where you are now.</p>" +
+        callButton("urgent") +
+        "<p>In Northern Ireland, contact your GP or local GP out-of-hours service.</p>" +
+        ["ni", "nhs", "wales", "scotland"].map(aidLink).join("") +
+        back,
+    );
+  return modal(
+    "UK emergency help",
+    quiet() +
+      `<div class="rescue">${call999}<p>Immediate danger, crime happening now or life-threatening illness? Call now. Do not wait for a map.</p>${row("aid:abuse", "I don’t feel safe", "Domestic abuse • silent 999 help", "ShieldCheck") + row("aid:medical", "Urgent medical help", "111 and Northern Ireland options", "Phone") + callButton("police") + privacy}${locked ? "<p>Unlock to use location or save a record.</p>" : row("life:places", "Find my position", "Only if safe • no automatic sharing", "MapPin") + row("life:incident", "Report an incident", "Police and neighbourhood resources", "FileWarning")}</div>`,
+  );
+}
+const embedKey = import.meta.env.VITE_MAPS_EMBED_KEY;
+let geo = null;
+function discardLayer(g) {
+  g.map?.remove();
+  g.map = g.dot = g.road = null;
+  if ($("#layer")) $("#layer").replaceChildren();
+}
+function resetPoint(g) {
+  discardLayer(g);
+  g.point = null;
+  $("#mapActions").hidden = true;
+  $("#fix").textContent = "No position selected";
+  $("#pointPreview").replaceChildren();
+  $("#crimeOut")?.replaceChildren();
+}
+
+function clearGeo() {
+  const old = geo;
+  geo = null;
+  if (old) {
+    old.map?.remove();
+    old.controller.abort();
+    if (old.watch != null)
+      Geolocation.clearWatch({ id: old.watch }).catch(() => {});
+  }
+}
+dialog.addEventListener("close", () => {
+  if (!dialog.open) clearGeo();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && geo) close();
+});
+function places() {
+  modal(
+    "Maps & location",
+    quiet() +
+      `<p>Use a safe device. Your OS may use network services to locate you. No location is saved in the workspace. Closing or leaving clears this view.</p>
+ <div class="grid">${go("geo:once", "Find me", "MapPin") + btn("geo:follow", "Follow me", "Navigation", "secondary")}</div>
+ <div id="fix" aria-live="polite">No position selected</div>
+ <div id="mapActions" hidden>
+ <div class="chips">${btn("geo:stop", "Stop updates") + btn("geo:preview", "Share a point", "Share2")}</div>
+ <div id="pointPreview"></div>
+ ${
+   data.offline
+     ? btn("settings", "Map layers off · Settings", "", "secondary")
+     : `<p>Street map sends coordinates to OpenStreetMap. NASA receives the viewed area. While following, layers keep updating until you stop. Street View and navigation use Google Maps. Coverage varies.</p>
+ <div class="chips">${btn("geo:road", "Street map") + btn("geo:sat", "NASA imagery") + btn("geo:satellite", "Satellite HD") + btn("geo:street", "Street View") + (embedKey ? btn("geo:embedded", "Street View here") : "")}</div><div id="layer"></div>`
+ }
+ </div>
+ <details><summary>Enter coordinates manually</summary>${form("pin", field("lat", "Latitude", "", "number", 'required min="-90" max="90" step="any"') + field("lng", "Longitude", "", "number", 'required min="-180" max="180" step="any"'), "Set point")}</details>
+ ${!data.offline ? form("directions", field("destination", "Address or destination", "", "text", 'required maxlength="150"') + select("travel", "Travel mode", ["walking", "driving", "transit", "bicycling"], "walking") + check("origin", "Include selected point as starting location", false), "Open Google Maps directions") : ""}
+ ${ukFor(data.region) && data.region !== 2 && !data.offline ? section("Neighbourhood crime") + "<p>Send the selected point rounded to two decimals to data.police.uk. Monthly reports near that approximate point are historical and incomplete. They do not measure current danger.</p>" + btn("geo:crime", "Request area summary", "FileWarning", "secondary") + '<div id="crimeOut" role="status"></div>' : ""}
+ `,
+  );
+  geo = { controller: new AbortController(), seq: 0 };
+}
+function drawFix(g, point, accuracy, when) {
+  if (g !== geo) return;
+  g.point = point;
+  g.when = when;
+  g.accuracy = accuracy;
+  $("#fix").textContent =
+    point.join(", ") +
+    " · " +
+    (when
+      ? new Date(when).toLocaleTimeString() +
+        " • " +
+        (Number.isFinite(accuracy)
+          ? "accuracy about " + Math.ceil(accuracy) + " m"
+          : "accuracy unknown")
+      : "manual point");
+  $("#mapActions").hidden = false;
+  $("#pointPreview").innerHTML = "";
+  if ($("#crimeOut")) $("#crimeOut").innerHTML = "";
+  if (g.map) g.map.panTo(point);
+  if (g.dot) g.dot.setLatLng(point);
+  if (g.road && Date.now() - g.last > 12000) {
+    g.last = Date.now();
+    g.road.src = box(point);
+  }
+}
+function stopGeo(g) {
+  g.seq++;
+  if (g.watch != null) Geolocation.clearWatch({ id: g.watch }).catch(() => {});
+  g.watch = null;
+  if ($("#following")) $("#following").remove();
+}
+async function locate(g, follow) {
+  stopGeo(g);
+  resetPoint(g);
+  const seq = g.seq;
+  const live = () => geo === g && seq === g.seq;
+  const notice = document.createElement("div");
+  notice.id = "following";
+  notice.innerHTML =
+    "Finding position… " + btn("geo:stop", "Cancel", "", "secondary");
+  $("#fix").before(notice);
+  const options = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
+  function update(pos, error) {
+    if (!live()) return;
+    if (error || !pos) {
+      stopGeo(g);
+      fail(Error("No new fix. Check permission or enter a point manually."));
+      return;
+    }
+    drawFix(
+      g,
+      coordinates(pos.coords.latitude, pos.coords.longitude),
+      pos.coords.accuracy,
+      pos.timestamp,
+    );
+    if (follow) notice.textContent = "Following while this screen is open";
+    else notice.remove();
+  }
+  try {
+    if (follow) {
+      const id = await Geolocation.watchPosition(options, update);
+      if (live()) g.watch = id;
+      else await Geolocation.clearWatch({ id });
+    } else update(await Geolocation.getCurrentPosition(options));
+  } catch {
+    update(null, true);
+  }
+}
+async function externalPlace(url) {
+  if (data.offline || locked) throw Error("External connections are off.");
+  if (native) return Browser.open({ url });
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+async function handoff(text) {
+  if (native) {
+    const { Share } = await import("@capacitor/share");
+    return Share.share({ text });
+  }
+  if (navigator.share) return navigator.share({ text });
+  throw Error("Sharing unavailable. Select and copy the preview only if safe.");
+}
+async function mapAction(k) {
+  const g = geo;
+  if (!g) return;
+  if (k === "stop") return stopGeo(g);
+  if (["once", "follow"].includes(k)) {
+    void locate(g, k === "follow");
+    return;
+  }
+  if (!g.point) throw Error("Find or enter a point first.");
+  const p = g.point;
+  if (k === "preview") {
+    stopGeo(g);
+    const summary =
+      (g.when
+        ? "Location fix · " +
+          new Date(g.when).toISOString() +
+          (Number.isFinite(g.accuracy)
+            ? " ±" + Math.ceil(g.accuracy) + " m"
+            : "")
+        : "Manually selected point") +
+      "\n" +
+      mapURL("point", p);
+    $("#pointPreview").innerHTML =
+      `<p>One-time point. Anyone with the link can keep or forward it. Check the recipient. Never send this to someone who may harm you.</p><textarea readonly rows="4" dir="ltr">${safe(summary)}</textarea>` +
+      btn("geo:share", "Choose recipient", "Share2", "secondary");
+    return;
+  }
+  if (k === "share") return handoff($("#pointPreview textarea").value);
+  if (data.offline) return;
+  if (k === "crime") {
+    const out = $("#crimeOut");
+    out.textContent = "Checking published data…";
+    try {
+      const res = await fetch(crimeURL(p), {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.any([
+          g.controller.signal,
+          AbortSignal.timeout(10000),
+        ]),
+      });
+      if (!res.ok) throw Error();
+      const { groups, month } = crimeSummary(await res.json());
+      if (g === geo && p === g.point)
+        out.innerHTML = groups.length
+          ? section("Recorded • " + month) +
+            groups
+              .map(
+                ([t, n]) =>
+                  `<p>${safe(t.replaceAll("-", " "))} · <b>${n}</b></p>`,
+              )
+              .join("")
+          : "No published rows. This does not imply no crime.";
+    } catch {
+      out.textContent =
+        "Data unavailable for this area. Check local police services.";
+    }
+    return;
+  }
+  if (["street", "satellite"].includes(k)) return externalPlace(mapURL(k, p));
+  if (Math.abs(p[0]) > 85) throw Error("Layer unavailable near the poles.");
+  discardLayer(g);
+  const el = $("#layer");
+  if (k === "embedded" && embedKey) {
+    stopGeo(g);
+    el.innerHTML =
+      '<iframe title="Google Street View" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    el.firstChild.src =
+      "https://www.google.com/maps/embed/v1/streetview?" +
+      new URLSearchParams({ key: embedKey, location: p.join(",") });
+    return;
+  }
+  if (k === "road") {
+    el.innerHTML =
+      '<iframe referrerpolicy="no-referrer" title="OpenStreetMap view"></iframe><small>© OpenStreetMap contributors • optional follow refreshes the area every 12 seconds.</small>';
+    g.road = el.querySelector("iframe");
+    g.last = Date.now();
+    g.road.src = box(p);
+    return;
+  }
+  if (k === "sat") {
+    const date = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+    el.innerHTML = `<div id="earth"></div><small>NASA GIBS • MODIS Terra • ${date} • regional imagery, not live. Clouds and gaps are possible.</small>`;
+    g.map = L.map("earth", {
+      attributionControl: false,
+      maxZoom: 9,
+      minZoom: 2,
+    }).setView(p, 8);
+    L.tileLayer(
+      "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/" +
+        date +
+        "/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
+      { maxZoom: 9, noWrap: true, referrerPolicy: "no-referrer" },
+    )
+      .on("tileerror", () => {
+        if (g === geo && $("#earth"))
+          el.querySelector("small").textContent =
+            "NASA GIBS • some imagery unavailable.";
+      })
+      .addTo(g.map);
+    g.dot = L.circleMarker(p, {
+      radius: 7,
+      color: "#fff",
+      fillColor: "#00796b",
+      fillOpacity: 1,
+    }).addTo(g.map);
+  }
+}
+function localActions(x) {
+  if (x === "incident")
+    return (
+      quiet() +
+      row(
+        "aid:home",
+        "UK emergency help",
+        "999 for immediate danger",
+        "Siren",
+      ) +
+      (data.region === 2
+        ? ""
+        : row(
+            "life:places",
+            "Crime watch",
+            "Check published reports for a selected area",
+            "MapPin",
+          ))
+    );
+  if (x === "exchange")
+    return (
+      `<input id="itemFilter" type="search" aria-label="Search local items" placeholder="Search items, area or status">` +
+      row(
+        "market:import",
+        "Receive an item card",
+        "Paste a card shared by someone you trust",
+        "Gift",
+      )
+    );
+  if (x === "away")
+    return row(
+      "local:trip",
+      "Prepare a trip checklist",
+      "Home, pets, post and check-ins",
+      "Plane",
+    );
+  if (x === "trades")
+    return (
+      '<div class="chips">' +
+      ["DIY", "Plumber", "Electrician", "Builder", "Rubbish collection"]
+        .map((t, i) => btn("local:work:" + i, t))
+        .join("") +
+      "</div>"
+    );
+  return "";
+}
+const workTypes = [
+  "DIY",
+  "Plumber",
+  "Electrician",
+  "Builder",
+  "Rubbish collection",
+];
+function prepLocal(x, y) {
+  const trip = x === "trip";
+  const title = trip ? "Away checklist" : workTypes[+y];
+  editLife(trip ? "away" : "trades");
+  const el = $("#lifeForm").elements;
+  el.title.value = title;
+  if (!trip) {
+    el.v0.value = title;
+    const note = document.createElement("p");
+    note.textContent = [
+      "Check local permissions first. Avoid hazardous repairs.",
+      "For gas work, check the individual Gas Safe engineer.",
+      "Check registration and ask what certificate you will get.",
+      "Ask who handles planning and building control.",
+      "Check the carrier on the regulator’s register before collection.",
+    ][+y];
+    el.prepend(note);
+  }
+  el.note.value = trip
+    ? "Before leaving\n□ Arrange pet care and post\n□ Check travel documents, medicines and insurance\n□ Agree a safe check-in time with someone trusted\n□ Check doors, windows and appliances\n□ Confirm return arrangements"
+    : "Ask for a written quote for " +
+      title.toLowerCase() +
+      ". Check labour, materials, VAT, insurance, qualifications, disposal, dates, warranty and payment stages. Compare at least two quotes. Keep the invoice.";
+}
+
 function home() {
   let open = sorted().filter((x) => !x.done),
     matches = match(data).filter((s) => s.reasons.length);
   return `<div class="split"><div><div class="hero"><button class="orb" data-a="voice" aria-label="Talk to Equora"><canvas></canvas></button><div class="eyebrow">Equora &nbsp; / &nbsp; ${data.offline ? "On device" : "Links enabled"}</div><h1>${lang()[7]}</h1></div>${ask()}
- ${urgent()}<div class="grid quick">${tile("find", lang()[8], "Compass") + tile("new", lang()[9], "Bell", "blue") + tile("scan", lang()[10], "ScanLine", "purple")}</div></div>
+ ${emergencyButtons()}<div class="grid quick">${tile("find", lang()[8], "Compass") + tile("new", lang()[9], "Bell", "blue") + tile("scan", lang()[10], "ScanLine", "purple")}</div></div>
  <div>${section("Your next steps", "cases", "Applications")}
  <div class="card feature"><h2>${matches.length ? matches.length + " possible matches" : "Find support for you"}</h2><p>${matches.length ? "Review your circumstances against official guidance." : "Check benefits, discounts and grants in " + regions[data.region] + "."}</p>${btn(matches.length ? "find" : "profile", matches.length ? "Review matches" : "Check my profile", "ArrowRight")}</div>
  ${data.region <= 3 ? card(row("life:housing", "Need somewhere safe tonight?", "Housing help and charity phone numbers", "House")) : ""}
@@ -1262,6 +1674,40 @@ const backLife = (x) =>
     "secondary",
   );
 const specs = {
+  incident: [
+    [
+      "Date and time observed",
+      "General area",
+      "What I witnessed",
+      "Police reference",
+      "Response",
+    ],
+    ["Follow up", "Review"],
+  ],
+  away: [
+    [
+      "Contact alias",
+      "Pet and house care",
+      "Post and deliveries",
+      "Return plan",
+    ],
+    ["Prepare", "Leave", "Check in", "Return"],
+  ],
+  trades: [
+    [
+      "Type of work",
+      "Business",
+      "Quote",
+      "Register checked and date",
+      "Job status",
+    ],
+    ["Compare", "Visit", "Warranty review"],
+  ],
+  exchange: [
+    ["Offer", "Price if selling", "Condition", "Broad area only", "Status"],
+    ["Review listing", "Collection"],
+  ],
+
   schools: [
     [
       "Child",
@@ -1352,6 +1798,14 @@ const specs = {
   ],
 };
 const tip = {
+  incident:
+    "Recording here does not notify police. Only save if safe. Anyone with this workspace can read notes and reminders. Keep original evidence separately. Do not confront anyone.",
+  away: "These notes and reminders are visible to everyone using this workspace. Never store entry codes or key locations. Do not publish travel dates.",
+  trades:
+    "These are directories and registers. Equora has not vetted individual workers. Confirm qualifications independently.",
+  exchange:
+    "Local board • share individual cards with people you choose. No public feed, payments or verified identities. Avoid home addresses, meet safely and keep private information out of posts.",
+
   housing:
     "In immediate danger in the UK? Call 999. If someone checks your device, use a safer phone. You can read this without saving a case.",
   familylaw:
@@ -1493,6 +1947,8 @@ function life(x) {
   const title = skills.find((v) => v[0] === x)?.[1],
     uk = ukFor(data.region);
   if (!title) return;
+  if (x === "sos") return aid("home");
+  if (x === "places") return places();
   if (x === "terms") return dictionary();
   if (x === "translate") return translator();
   if (x === "security")
@@ -1531,6 +1987,7 @@ function life(x) {
     .join("");
   const urgent = x === "housing" && uk;
   const tools =
+    (uk || x === "exchange" || x === "away" ? localActions(x) : "") +
     familyActions(x) +
     (x === "tax" && uk
       ? row(
@@ -1548,7 +2005,7 @@ function life(x) {
       : "");
   modal(
     title,
-    `<small>${regions[data.region]} · ${persistent() ? "Saved locally" : "Temporary session • use sample data"}</small><p>${uk ? tip[x] || "Check dates and rules with the source." : "Local organiser only. UK guidance is hidden."}</p>` +
+    `<small>${regions[data.region]} · ${persistent() ? "Saved locally" : "Temporary session • use sample data"}</small><p>${uk ? tip[x] || "Check dates and rules with the source." : "Local organiser only. UK guidance is hidden. " + (tip[x] || "")}</p>` +
       (urgent
         ? card(
             "<h3>What to say</h3><p>I have nowhere safe to sleep tonight. Can you help me find somewhere safe? Please tell me what happens next.</p><small>Explain if children are with you, anyone needs care or it is unsafe to go home. Ask for an interpreter if needed.</small>" +
@@ -1556,22 +2013,35 @@ function life(x) {
           ) + links
         : "") +
       tools +
-      section("My records") +
+      section(x === "exchange" ? "Local listings" : "My records") +
       items
         .map((r) =>
           row(
             "editLife:" + x + ":" + r.id,
             r.title,
-            r.dates
-              .filter((d) => d[1])
-              .sort((a, b) => a[1].localeCompare(b[1]))
-              .map((d) => d.join(" · "))
-              .join(" / ") || "Edit details",
+            x === "exchange"
+              ? [
+                  r.values[0],
+                  r.values[0] === "Sell" ? r.values[1] : "",
+                  r.values[3],
+                  r.values[4],
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : r.dates
+                  .filter((d) => d[1])
+                  .sort((a, b) => a[1].localeCompare(b[1]))
+                  .map((d) => d.join(" · "))
+                  .join(" / ") || "Edit details",
             "Pencil",
           ),
         )
         .join("") +
-      go("editLife:" + x, "Add record", "Plus") +
+      go(
+        "editLife:" + x,
+        x === "exchange" ? "List an item" : "Add record",
+        "Plus",
+      ) +
       btn("review", "Review reminders", "CalendarDays", "secondary") +
       (!urgent && links ? section("Guidance") + links : "") +
       (["familylaw", "legacy", "housing"].includes(x)
@@ -1586,48 +2056,70 @@ function editLife(x, y, extra = []) {
   const list = r?.dates || [...extra, ...dates.map((d) => [d, ""])];
   modal(
     r ? "Edit record" : "New record",
-    form(
-      "lifeForm",
-      `<input type="hidden" name="type" value="${x}"><input type="hidden" name="uid" value="${y || ""}">` +
-        field(
-          "title",
-          "Record name",
-          r?.title ?? (extra.length ? "Self Assessment 2025–26" : ""),
-          "text",
-          'required maxlength="70"',
-        ) +
-        (x === "cover"
-          ? select("policy", "Cover", policyTypes, r?.policy)
-          : "") +
-        fields
-          .map((t, i) =>
-            field(
-              "v" + i,
-              t,
-              r?.values[i] || "",
-              x === "credit" && i === 2 ? "date" : "text",
-              'maxlength="160"',
-            ),
+    (x === "incident"
+      ? quiet() +
+        "<p>Save only if safe. Anyone with workspace access can read this.</p>"
+      : "") +
+      form(
+        "lifeForm",
+        `<input type="hidden" name="type" value="${x}"><input type="hidden" name="uid" value="${y || ""}">` +
+          field(
+            "title",
+            "Record name",
+            r?.title ?? (extra.length ? "Self Assessment 2025–26" : ""),
+            "text",
+            'required maxlength="70"',
+          ) +
+          (x === "cover"
+            ? select("policy", "Cover", policyTypes, r?.policy)
+            : "") +
+          fields
+            .map((t, i) =>
+              x === "exchange" && (i === 0 || i === 4)
+                ? select("v" + i, t, i === 0 ? offers : states, r?.values[i])
+                : field(
+                    "v" + i,
+                    t,
+                    r?.values[i] || "",
+                    x === "credit" && i === 2 ? "date" : "text",
+                    'maxlength="160"',
+                  ),
+            )
+            .join("") +
+          `<label>Notes<textarea name="note" maxlength="2000">${safe(r?.note || "")}</textarea></label>` +
+          list
+            .map(
+              ([t, d], i) =>
+                field("d" + i, t, d, "date") +
+                `<input type="hidden" name="label" value="${safe(t)}">`,
+            )
+            .join("") +
+          field(
+            "lead",
+            "Days before each date",
+            r?.lead ?? 7,
+            "number",
+            'min="0" max="365" required',
+          ) +
+          "<p>New dates go to Approvals. Changing a date removes its old linked reminder. Past dates stay on file.</p>",
+        "Save record",
+      ) +
+      (r && x === "incident"
+        ? btn(
+            "summaryIncident:" + r.id,
+            "Review incident summary",
+            "FileWarning",
+            "secondary",
           )
-          .join("") +
-        `<label>Notes<textarea name="note" maxlength="2000">${safe(r?.note || "")}</textarea></label>` +
-        list
-          .map(
-            ([t, d], i) =>
-              field("d" + i, t, d, "date") +
-              `<input type="hidden" name="label" value="${safe(t)}">`,
+        : "") +
+      (r && x === "exchange"
+        ? btn(
+            "market:card:" + r.id,
+            "Preview saved item card",
+            "Share2",
+            "secondary",
           )
-          .join("") +
-        field(
-          "lead",
-          "Days before each date",
-          r?.lead ?? 7,
-          "number",
-          'min="0" max="365" required',
-        ) +
-        "<p>New dates go to Approvals. Changing a date removes its old linked reminder. Past dates stay on file.</p>",
-      "Save record",
-    ) +
+        : "") +
       (r && ["credit", "move"].includes(x)
         ? btn(
             "requestText:" + r.id,
@@ -1653,6 +2145,7 @@ async function saveRecord(o, v) {
     dates: v.getAll("label").map((t, i) => [t, o["d" + i]]),
   };
   if (!r.title) throw Error("Give this record a name.");
+  if (r.type === "exchange") listing(r);
   for (const [, d] of r.dates) if (d) dateAt(d);
   const old = records().find((t) => t.id === r.id);
   const keep = (t) =>
@@ -1673,6 +2166,18 @@ async function saveRecord(o, v) {
 async function askChief(q) {
   q = q.trim();
   if (!q) return action("voice");
+  if (
+    /\b(999|111)\b|emergency|domestic abuse|domestic violence|unsafe at home|partner (hit|hurt)|coercive control|in danger|not safe at home|scared of my partner/i.test(
+      q,
+    )
+  ) {
+    if ($("#ask input")) $("#ask input").value = "";
+    return aid(
+      /abuse|violence|unsafe|partner|coercive|not safe/i.test(q)
+        ? "abuse"
+        : "home",
+    );
+  }
   const protect = protectionIntent(q);
   if (protect) return helpPanel(protect);
   const plan = chief(q);
@@ -1958,6 +2463,7 @@ async function action(code) {
     f = data.files.find((f) => f.id === x),
     c = data.cases.find((c) => c.id === x),
     s = sources[Number(x)];
+  if (a === "aid") return aid(x, y);
   if (a === "guard") return helpPanel(x, y);
   if (locked && a === "close") return close();
   if (locked) return;
@@ -1970,6 +2476,60 @@ async function action(code) {
     return;
   }
   switch (a) {
+    case "summaryIncident": {
+      const r = records().find((t) => t.type === "incident" && t.id === x);
+      if (!r) return;
+      const text = [
+        r.title,
+        ...r.values.map((v, i) => (v ? specs.incident[0][i] + " — " + v : "")),
+        r.note,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      return modal(
+        "Incident summary",
+        quiet() +
+          '<p>Saved details only. Check for identifying information before using an official form. Nothing has been sent. Edits here are temporary.</p><label>For review<textarea rows="9">' +
+          safe(text) +
+          "</textarea></label>" +
+          listGuides("incident", data.region)
+            .filter(([k]) => k.startsWith("police"))
+            .map(([k, g]) =>
+              row(
+                "info:" + k,
+                g.title,
+                "Official reporting options",
+                "ExternalLink",
+              ),
+            )
+            .join("") +
+          backLife("incident"),
+      );
+    }
+    case "local":
+      return prepLocal(x, y);
+    case "geo":
+      return mapAction(x);
+    case "market": {
+      if (x === "import")
+        return modal(
+          "Receive a card",
+          form(
+            "receive",
+            '<p>Review the item before saving. The sender and item are unverified.</p><label>Item card<textarea name="item" maxlength="1500" required></textarea></label>',
+            "Review",
+          ),
+        );
+      if (x === "send") return handoff($("#itemText").value);
+      const item = records().find((t) => t.id === y && t.type === "exchange");
+      if (!item) return;
+      return modal(
+        "Preview shared card",
+        `<p>Only the text below will be shared. Check for identifying details before choosing a recipient. Your notes and dates stay here.</p><textarea readonly id="itemText" rows="5">${safe(listing(item))}</textarea>` +
+          go("market:send", "Choose recipient", "Share2") +
+          backLife("exchange"),
+      );
+    }
     case "batch":
       return modal(
         "Plan updates",
@@ -2643,6 +3203,33 @@ async function handle(formEl) {
   if (locked && !["login", "scanRisk", "guardBudget"].includes(formEl.id))
     return;
   switch (formEl.getAttribute("id")) {
+    case "pin":
+      if (geo) {
+        stopGeo(geo);
+        resetPoint(geo);
+        drawFix(geo, coordinates(+o.lat, +o.lng), null, null);
+      }
+      return;
+    case "directions":
+      if (o.origin && !geo?.point)
+        throw Error("Select a starting point first.");
+      return externalPlace(
+        mapURL(
+          "directions",
+          o.origin ? geo.point : null,
+          o.destination,
+          o.travel,
+        ),
+      );
+    case "receive": {
+      const item = parseListing(o.item);
+      editLife("exchange");
+      const el = $("#lifeForm").elements;
+      el.title.value = item.title;
+      item.values.forEach((v, i) => (el["v" + i].value = v));
+      el.note.value = "Received item • unverified";
+      return;
+    }
     case "guardBudget": {
       const pennies = [o.b0, o.b1, o.b2, o.b3].map((v) =>
         Math.round(Number(v) * 100),
@@ -3067,6 +3654,7 @@ async function run(fn) {
 }
 document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-a]");
+  if (a?.dataset.a === "aid:hide") return aid("hide");
   if (a) run(() => action(a.dataset.a));
 });
 document.addEventListener("submit", (e) => {
@@ -3074,6 +3662,14 @@ document.addEventListener("submit", (e) => {
   run(() => handle(e.target));
 });
 document.addEventListener("input", (e) => {
+  if (e.target.id === "itemFilter") {
+    const q = e.target.value.toLowerCase().trim();
+    for (const el of dialog.querySelectorAll(
+      '[data-a^="editLife:exchange:"]',
+    )) {
+      el.style.display = el.textContent.toLowerCase().includes(q) ? "" : "none";
+    }
+  }
   if (e.target.name === "snippet") {
     let r = billTotal(e.target.value),
       el = e.target.form.elements;
@@ -3129,7 +3725,7 @@ setInterval(() => {
 async function boot() {
   try {
     if (await read()) {
-      main.innerHTML = `<div class="page">${urgent()}${section("Unlock Equora") + form("login", field("pass", "Local passphrase", "", "password", 'required autocomplete="current-password"') + (needsFactor() ? field("key", "Separate key", "", "password", 'required autocomplete="off"') : ""), "Unlock")}</div>`;
+      main.innerHTML = `<div class="page">${emergencyButtons()}${section("Unlock Equora") + form("login", field("pass", "Local passphrase", "", "password", 'required autocomplete="current-password"') + (needsFactor() ? field("key", "Separate key", "", "password", 'required autocomplete="off"') : ""), "Unlock")}</div>`;
       return;
     }
     locked = false;
