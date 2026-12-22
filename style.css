@@ -706,3 +706,16 @@ dialog details summary{cursor:pointer;padding:14px 0;font-weight:600}
 .entry small svg { flex: none }
 .entry .aidbar { margin-top: clamp(24px, 6svh, 60px) }
 .entry button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+.credential { position: relative }
+.credential input { padding-right: 5rem; min-height: 48px }
+.credential button {
+  position: absolute;
+  inset: 2px 3px 2px auto;
+  color: var(--accent);
+  font-weight: 650;
+  padding-inline: 14px;
+}
+.entry .link { margin-top: 8px; min-height: 44px }
+#login label { text-align: left }
+#create small, #contact small { display: block; color: var(--sub); line-height: 1.45 }
+#create p, #contact p { margin: 0; font-size: .92rem }

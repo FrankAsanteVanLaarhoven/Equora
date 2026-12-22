@@ -1,3 +1,4 @@
+import { meetsAge, minimumAge, contactDetails, parseContact, regions as phoneRegions } from "./identity.js";
 import { CapacitorHttp } from "@capacitor/core";
 import {
   matchOffers,
@@ -179,6 +180,8 @@ import {
   enable,
   biometric,
   deviceAuthName,
+  hasProfile,
+  needsAge,
   alerts,
   native,
   persistent,
@@ -798,7 +801,7 @@ function helpPanel(k, y) {
         safetyRow(
           "rules",
           "Call protection",
-          locked ? "Unlock to manage numbers" : "Warnings and blocking",
+          locked ? "Unlock to manage numbers" : "Caller labels and phone protection",
           "ShieldCheck",
         ) +
         "<small>UK guidance. Equora cannot verify a caller or end an active call. Use your phone’s end-call button.</small>",
@@ -947,6 +950,8 @@ function helpPanel(k, y) {
     fields.note.value = debts[y][2] + "\n" + debtScript(+y);
     return;
   }
+  if (k === "callers") return callerBook();
+  if (k === "forget") return changeCaller(y, "");
   if (k === "rules") return showRules();
   if (k === "enable") return Guard.enable().then(() => showRules());
   if (k === "apply") {
@@ -957,8 +962,56 @@ function helpPanel(k, y) {
 function personalPhone() {
   return Capacitor.getPlatform() === "ios" && !Capacitor.isPluginAvailable("EquoraGuard");
 }
+function directoryEnabled() {
+  return Capacitor.getPlatform() === "ios" && !personalPhone();
+}
+async function callerLabels() {
+  if (!directoryEnabled()) return data.callerLabels || {};
+  const { rules } = await Guard.status();
+  return Object.fromEntries(Object.entries(rules)
+    .filter(([, mode]) => mode.startsWith("label:"))
+    .map(([n, mode]) => [n, mode.slice(6)]));
+}
+async function callerBook() {
+  if (locked) return;
+  const live = directoryEnabled();
+  const labels = await callerLabels();
+  const number = field("number", "International number", "", "tel",
+    'required maxlength="48" autocomplete="off" placeholder="+44 20 7946 0123"');
+  modal("Caller labels",
+    '<p>Numbers can be spoofed. A label is only a match with your list.</p>' +
+    (live ? '<p>Saving shares the name and number with the iOS Call Directory outside your vault. Enable Equora in Call Blocking & Identification to display labels on calls.</p>' :
+      '<p>Manual lookup only. This build cannot show these labels on incoming calls.</p>') +
+    form("lookupCaller", number, "Look up number") +
+    '<p id="callerResult" role="status"></p>' +
+    (live || persistent() ? form("saveCaller", number +
+      field("label", "Caller name", "", "text", 'required maxlength="48" autocomplete="off"'),
+      live ? "Save to iOS Call Directory" : "Save in encrypted workspace") :
+      "<p>Enable encrypted saving in Settings to add names.</p>") +
+    section("Saved labels") +
+    (Object.entries(labels).map(([n, name]) =>
+      safetyRow("forget:" + n, name, "+" + n + " · tap to remove", "Trash2")).join("") ||
+      "<p>No saved callers.</p>") +
+    btn("guard:rules", "Back to call protection", "", "secondary"));
+}
+async function changeCaller(n, label) {
+  if (locked || !/^[1-9]\d{5,14}$/.test(n) || /[\p{Cc}\p{Cf}]/u.test(label) || label.length > 48)
+    throw Error("Check the number and name.");
+  if (directoryEnabled()) {
+    await Guard.change({ number: n, mode: label ? "identify" : "forget", label });
+  } else {
+    if (!persistent()) throw Error("Enable encrypted saving first.");
+    const callerLabels = { ...data.callerLabels };
+    if (label) callerLabels[n] = label;
+    else delete callerLabels[n];
+    await save({ ...data, callerLabels });
+    data.callerLabels = callerLabels;
+  }
+  return callerBook();
+}
 async function showRules() {
-  if (personalPhone()) return rescue("Call protection", "<p>This personal build cannot block calls or filter texts. You can still check suspicious messages manually. Automatic screening needs the separately signed extensions.</p>");
+  const callers = go("guard:callers", "Caller labels", "Phone");
+  if (personalPhone()) return rescue("Call protection", "<p>Look up saved numbers manually. Automatic caller ID, blocking and text filtering need separately signed extensions.</p>" + callers);
   const ios = Capacitor.getPlatform() === "ios";
   const state = native
     ? await Guard.status()
@@ -966,10 +1019,10 @@ async function showRules() {
         status: "Browser preview • no incoming call access",
         rules: data.callRules || {},
       };
-  const entries = Object.entries(state.rules);
+  const entries = Object.entries(state.rules).filter(([, mode]) => !mode.startsWith("label:"));
   rescue(
     "Call protection",
-    `<strong>${safe(state.status)}</strong><p>Only exact numbers you mark Block are requested for rejection. Spoofing and recycled numbers can cause missed calls. Never treat an unlisted caller as safe.</p>` +
+    callers + `<strong>${safe(state.status)}</strong><p>Only exact numbers you mark Block are requested for rejection. Spoofing and recycled numbers can cause missed calls. Never treat an unlisted caller as safe.</p>` +
       (native
         ? go(
             "guard:enable",
@@ -2375,10 +2428,11 @@ function render() {
   stop();
   $("header").innerHTML =
     btn(
-      "home",
+      "account",
       '<span class="mark">' + icon("Orbit") + "</span>Equora",
       "",
       "logo",
+      persistent() ? "Equora · Lock and log in" : "Equora · Log in or sign up",
     ) +
     `<div class="row">${btn("profile", roles[data.roles[0]] + (data.roles.length > 1 ? " +" + (data.roles.length - 1) : "") + icon("ChevronDown"), "", "pill") + btn("settings", "", "Settings", "circle", "Settings")}</div>`;
   $("nav").innerHTML = nav
@@ -2566,6 +2620,8 @@ function editor(t = {}, seed = "", kind = "Reminder") {
 function settings() {
   modal(
     "Settings",
+    (persistent() ? btn("guard:callers", "Caller labels", "Phone", "secondary") : "") +
+    (persistent() ? btn("contact", data.contact ? "Email and phone" : "Add email and phone", "LockKeyhole", "secondary") : "") +
     form(
       "prefs",
       select(
@@ -2604,15 +2660,51 @@ function settings() {
       ),
   );
 }
-function setup(authName = "") {
+function passwordField(name, label, create = false) {
+  const id = "credential-" + name;
+  return `<label for="${id}">${label}</label><div class="credential">
+    <input id="${id}" name="${name}" type="password" required ${create ? 'minlength="12"' : ""}
+      autocomplete="${create ? "new" : "current"}-password" spellcheck="false" autocapitalize="none">
+    <button type="button" data-a="reveal:${id}" aria-controls="${id}" aria-label="Show ${label.toLowerCase()}">Show</button></div>`;
+}
+function contactFields() {
+  const profile = data.contact;
+  const locale = new Intl.Locale(navigator.language).region;
+  const selected = profile?.country || locale;
+  const options = phoneRegions().map(({code, name, dial}) =>
+    `<option value="${code}" ${selected === code ? "selected" : ""}>${safe(name)} (+${dial})</option>`).join("");
+  return field("email", "Email address", profile?.email || "", "email",
+    'required maxlength="254" autocomplete="email" autocapitalize="none" placeholder="you@example.com"') +
+    `<label>Country or region<select name="country"><option value="">Use international code</option>${options}</select></label>` +
+    field("mobile", "Phone number", profile?.phone || "", "tel",
+      'required maxlength="48" autocomplete="tel" placeholder="+ country code or local number" aria-describedby="phoneHint"') +
+    '<small id="phoneHint" role="status">A + country code selects the region automatically.</small>';
+}
+function birthField() {
+  return field("birth", "Date of birth", "", "date",
+    `required autocomplete="bday" min="1900-01-01" max="${local(Date.now()).slice(0, 10)}" aria-describedby="ageNotice"`) +
+    `<small id="ageNotice">You must be ${minimumAge} or older. Equora checks the date here and does not save it.</small>`;
+}
+function checkAge(birth) {
+  if (!meetsAge(birth, minimumAge))
+    throw Error(`You must be at least ${minimumAge} to use Equora. Emergency help remains available.`);
+}
+function setup() {
   modal(
-    "Save on this device",
-    form(
-      "create",
-      `<p>Use a unique passphrase with at least 12 characters. There is no recovery. Clearing app or browser storage removes your data. This development build is for sample data.</p>${field("pass", "Passphrase", "", "password", 'required minlength="12" autocomplete="new-password"') + field("again", "Repeat passphrase", "", "password", 'required autocomplete="new-password"') + (authName ? check("bio", "Also require " + authName + " or device passcode at login", false) : "")}`,
-      "Encrypt workspace",
-    ),
+    "Sign up",
+    form("create",
+      '<p>Create one encrypted workspace on this device. Your details stay here and are not verified by email or SMS.</p>' +
+      (data.ageLimit >= minimumAge ? "" : birthField()) + contactFields() +
+      passwordField("pass", "Password", true) +
+      passwordField("again", "Confirm password", true) +
+      '<small id="matchHint" role="status">Use at least 12 characters.</small><small>Lost passwords cannot be recovered.</small>' +
+      (authName ? check("bio", "Also require " + authName + " or device passcode after your password", false) : ""),
+      "Create workspace"),
   );
+}
+function noAccount() {
+  modal("Log in", "<p>There’s no saved workspace on this device. Equora keeps your account here, so a login from another phone won’t work.</p>" +
+    go("signup", "Sign up", "LockKeyhole") + btn("close", "Go back", "", "secondary"));
 }
 const stages = [
   "Draft",
@@ -3481,11 +3573,28 @@ async function action(code) {
     s = sources[Number(x)];
   if (a === "aid") return aid(x, y);
   if (a === "guard") return helpPanel(x, y);
-  if (locked && fresh && a === "signup") return setup(authName);
-  if (locked && fresh && a === "guest") {
-    locked = false;
-    return render();
+  if (a === "reveal") {
+    const input = document.getElementById(x);
+    if (!input?.closest(".credential")) return;
+    const button = input.nextElementSibling;
+    input.type = input.type === "password" ? "text" : "password";
+    button.textContent = input.type === "text" ? "Hide" : "Show";
+    button.setAttribute("aria-label", button.textContent + " " + input.labels[0].textContent.toLowerCase());
+    return;
   }
+  if (a === "account") {
+    if (locked) {
+      if ($("#login")) return $("#login input").focus();
+      if (fresh) return noAccount();
+      return;
+    }
+    if (!persistent()) return noAccount();
+    await save(data);
+    return location.reload();
+  }
+  if (fresh && !persistent() && a === "signup") return setup();
+  if (locked && fresh && a === "guest")
+    return modal("Continue without saving", form("guestAge", birthField(), "Continue"));
   if (locked && a === "close") return close();
   if (locked) return;
   if (a === "living" || a.endsWith("6")) return livingAction(a, x, y);
@@ -3783,6 +3892,11 @@ async function action(code) {
     case "lock":
       await save(data);
       return location.reload();
+    case "contact":
+      if (!persistent()) return;
+      return modal("Email and phone", form("contact",
+        "<p>Use either detail to log in on this device. Only your password and any enabled device check protect your workspace. These details are not published for caller ID.</p>" + contactFields(),
+        "Save login details"));
     case "settings":
       return settings();
     case "setup":
@@ -4222,7 +4336,7 @@ async function action(code) {
 async function handle(formEl) {
   const v = new FormData(formEl),
     o = Object.fromEntries(v);
-  if (locked && !(fresh && formEl.id === "create") && !["login", "scanRisk", "guardBudget"].includes(formEl.id))
+  if (locked && !(fresh && ["create", "guestAge"].includes(formEl.id)) && !["login", "scanRisk", "guardBudget"].includes(formEl.id))
     return;
   switch (formEl.getAttribute("id")) {
     case "pin":
@@ -4296,6 +4410,20 @@ async function handle(formEl) {
           ? " • No spare money shown. Get free advice now."
           : " • Check missing costs. This is not a payment recommendation.");
       return;
+    }
+    case "lookupCaller":
+    case "saveCaller": {
+      const number = parseContact(o.number);
+      if (!number) throw Error("Include the country calling code, starting with +.");
+      const n = number.number.slice(1);
+      if (formEl.id === "lookupCaller") {
+        const result = $("#callerResult");
+        const name = (await callerLabels())[n];
+        result.textContent = name ? "Saved label: " + name : "No saved label for this number.";
+        return;
+      }
+      if (!o.label.trim()) throw Error("Enter a caller name.");
+      return changeCaller(n, o.label.trim());
     }
     case "testNumber":
       return checkNumber(phone(o.phone));
@@ -4395,7 +4523,7 @@ async function handle(formEl) {
       return;
     }
     case "rotate": {
-      if (o.next !== o.confirm) throw Error("Passphrases must match");
+      if (o.next !== o.confirm) throw Error("Passwords must match");
       if ($("#newSecret") && $("#newSecret").textContent !== o.secret)
         throw Error("Key does not match");
       await rotate(
@@ -4419,21 +4547,50 @@ async function handle(formEl) {
       (data.used ??= []).push(...result.ids);
       return commit("Verified broadband bill", "Provider signatures checked");
     }
-    case "login":
+    case "guestAge":
+      if (!fresh || !locked || persistent()) return;
+      checkAge(o.birth);
+      data.ageLimit = minimumAge;
+      locked = false;
+      close();
+      return render();
+    case "login": {
+      const check = needsAge();
+      if (check) checkAge(o.birth);
       try {
-        data = await unlock(o.pass, o.key);
+        data = await unlock(o.pass, o.key, o.identifier, check);
       } catch {
         throw Error(
-          "Unable to unlock. Check your passphrase and device authentication.",
+          "Unable to unlock. Check your login details and device authentication.",
         );
+      }
+      if (check) {
+        data.ageLimit = minimumAge;
+        try {
+          await save(data);
+        } catch {
+          location.reload();
+          return;
+        }
       }
       locked = false;
       if (native && data.notify)
         alerts(data).catch(() => toast("Check reminder permissions"));
       lastActive = Date.now();
       return render();
-    case "create":
-      if (o.pass !== o.again) throw Error("Passphrases must match");
+    }
+    case "contact": {
+      if (!persistent()) return;
+      const contact = contactDetails(o);
+      await save({ ...data, contact });
+      data.contact = contact;
+      close();
+      return toast("Login details saved on this device");
+    }
+    case "create": {
+      if (!(data.ageLimit >= minimumAge)) checkAge(o.birth);
+      const contact = contactDetails(o);
+      if (o.pass !== o.again) throw Error("Passwords must match");
       if (o.bio) {
         try {
           await biometric();
@@ -4441,11 +4598,14 @@ async function handle(formEl) {
           throw Error("Device check cancelled or unavailable. Retry or uncheck the device option.");
         }
       }
-      await enable(o.pass, { ...data, bio: !!o.bio });
+      await enable(o.pass, { ...data, ageLimit: minimumAge, contact, bio: !!o.bio });
+      data.ageLimit = minimumAge;
+      data.contact = contact;
       data.bio = !!o.bio;
       locked = false;
       lastActive = Date.now();
       return commit("Local saving enabled", "Encrypted locally");
+    }
     case "ask":
       return askChief(o.q);
     case "famform":
@@ -4761,6 +4921,22 @@ document.addEventListener("input", (e) => {
       ? "One total found. Review it below."
       : "No unique labelled total. Enter it manually.";
   }
+  const formEl = e.target.form;
+  if (["create", "contact"].includes(formEl?.id)) {
+    const fields = formEl.elements;
+    if (["mobile", "country"].includes(e.target.name)) {
+      const number = parseContact(fields.mobile.value, fields.country.value);
+      if (number && /^[+]|^00/.test(fields.mobile.value.trim()))
+        fields.country.value = number.country || "";
+      $("#phoneHint").textContent = number ? number.formatInternational() : "Check the country and enter the full number.";
+    }
+    if (fields.again && ["pass", "again"].includes(e.target.name)) {
+      const first = fields.pass.value;
+      $("#matchHint").textContent = first.length < 12 ? "Use at least 12 characters." :
+        !fields.again.value ? "Repeat your password." :
+        first === fields.again.value ? "Passwords match." : "Passwords do not match.";
+    }
+  }
   if (e.target.id === "filter") {
     filter = e.target.value;
     results();
@@ -4823,7 +4999,7 @@ let fresh = false, authName = "";
 async function boot() {
   document.body.classList.add("entering");
   theme();
-  $("header").innerHTML = '<div class="logo"><span class="mark">' + icon("Orbit") + '</span>Equora</div>';
+  $("header").innerHTML = btn("account", '<span class="mark">' + icon("Orbit") + '</span>Equora', "", "logo", "Equora · Log in");
   main.innerHTML = `<div class="entry">
     <div class="orb" aria-hidden="true"><canvas></canvas></div>
     <div id="access"><p role="status">Checking local storage…</p></div>
@@ -4835,17 +5011,20 @@ async function boot() {
     const saved = await read();
     authName = await deviceAuthName();
     fresh = !saved;
-    const title = saved ? "Welcome back" : "Welcome to Equora";
+    const title = saved ? "Log in" : "Welcome to Equora";
     document.title = (saved ? "Log in" : "Sign up") + " · Equora";
     access.innerHTML = `<h1>${title}</h1>` + (saved
       ? `<p>Unlock your workspace on this device.</p>` +
-        form("login", field("pass", "Local passphrase", "", "password", 'required autocomplete="current-password"') +
+        form("login", (needsAge() ? birthField() : "") + (hasProfile() ? field("identifier", "Email or phone number", "", "text",
+          'required autocomplete="username" autocapitalize="none" spellcheck="false"') : "") +
+          passwordField("pass", "Password") +
           (needsFactor() ? field("key", "Separate key", "", "password", 'required autocomplete="off"') : ""),
           icon("LockKeyhole") + "Log in") +
         (authName ? `<small>${icon("Fingerprint")} If enabled, ${authName} or your device passcode comes next.</small>` : "")
       : `<p>Keep your plans and documents together in an encrypted workspace on this device.</p>` +
         go("signup", "Sign up", "LockKeyhole") +
-        btn("guest", "Continue without saving", "", "secondary"));
+        btn("account", "Log in", "", "secondary") +
+        btn("guest", "Continue without saving", "", "link"));
     paint();
   } catch {
     access.innerHTML = '<p role="alert">Could not open local storage. Check available space and reopen Equora.</p>';

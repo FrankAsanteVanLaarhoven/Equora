@@ -9,6 +9,7 @@ with sync_playwright() as w:
  p.on('console',lambda m:print(m.text[:180]) if m.type=='error' else None)
  p.goto(Path('dist/index.html').resolve().as_uri())
  p.locator('[data-a="guest"]').click()
+ p.locator('[name=birth]').fill('1990-04-23');p.locator('#guestAge button').click()
  p.wait_for_timeout(900)
  print(errors,p.locator('body').inner_text()[:200])
  def act(s):p.locator('[data-a="'+s+'"]:visible').first.click()

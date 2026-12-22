@@ -12,6 +12,7 @@ try:
   p.on("pageerror",lambda e:print(e))
   p.goto('http://127.0.0.1:4726/')
   p.locator('[data-a="guest"]').click()
+  p.locator('[name=birth]').fill('1990-04-23');p.locator('#guestAge button').click()
   def act(s):p.locator('[data-a="'+s+'"]:visible').first.click()
   act('settings');p.locator('[name=offline]').uncheck();p.locator('dialog button[type=submit]').click()
   act('living:offer')

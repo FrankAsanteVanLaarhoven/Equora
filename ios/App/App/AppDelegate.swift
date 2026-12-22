@@ -187,14 +187,36 @@ public class EquoraGuard: CAPPlugin, CAPBridgedPlugin {
     }
     @objc func change(_ call: CAPPluginCall) {
         guard let file = ruleFile, let number = call.getString("number"),
-              number.range(of:"^44[1-35789][0-9]{9}$", options:.regularExpression) != nil,
-              let mode = call.getString("mode"), ["warn","block","remove"].contains(mode) else {
+              number.range(of:"^[1-9][0-9]{5,14}$", options:.regularExpression) != nil,
+              let mode = call.getString("mode") else {
             call.reject("Check number or App Group signing.")
             return
         }
         do {
             var rules = try read(file)
-            rules[number] = mode == "remove" ? nil : mode
+            let isLabel = rules[number]?.hasPrefix("label:") == true
+            switch mode {
+            case "identify":
+                guard (rules[number] == nil || isLabel),
+                      let label = call.getString("label")?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !label.isEmpty, label.count <= 48,
+                      label.rangeOfCharacter(from: .controlCharacters) == nil else {
+                    call.reject("Check the name and remove any existing warning or block first.")
+                    return
+                }
+                rules[number] = "label:" + label
+            case "forget" where isLabel:
+                rules.removeValue(forKey: number)
+            case "warn", "block", "remove":
+                guard !isLabel, number.range(of:"^44[1-35789][0-9]{9}$", options:.regularExpression) != nil else {
+                    call.reject("Check the UK number and remove any caller label first.")
+                    return
+                }
+                rules[number] = mode == "remove" ? nil : mode
+            default:
+                call.reject("Check the selected rule.")
+                return
+            }
             try JSONEncoder().encode(rules).write(to:file, options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
             var resources = URLResourceValues()
             resources.isExcludedFromBackup = true

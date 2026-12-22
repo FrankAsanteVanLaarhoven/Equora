@@ -1,3 +1,4 @@
+import { matchesContact, minimumAge } from "./identity.js";
 import { reminderWindow } from "./living.js";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications as Notif } from "@capacitor/local-notifications";
@@ -50,7 +51,12 @@ export async function read() {
   } else raw = localStorage.getItem("eq.v1");
   return !!raw;
 }
-export async function unlock(p, secret) {
+export const needsAge = () => !(JSON.parse(raw).ageLimit >= minimumAge);
+export const hasProfile = () => Boolean(raw && JSON.parse(raw).profile);
+export function unlock(p, secret, identifier = "", ageChecked = false) {
+  return openVault(p, secret, identifier, ageChecked);
+}
+async function openVault(p, secret, identifier, ageChecked) {
   let v = JSON.parse(raw),
     s = decode(v.s),
     k = await derive(material(p, secret, !!v.factor), s);
@@ -63,6 +69,10 @@ export async function unlock(p, secret) {
       ),
     ),
   );
+  if (identifier !== undefined && !matchesContact(data.contact, identifier))
+    throw Error("Unable to unlock");
+  if (identifier !== undefined && !(data.ageLimit >= minimumAge) && !ageChecked)
+    throw Error("Age check required");
   if (native && data.bio) await biometric();
   factor = !!v.factor;
   key = k;
@@ -106,6 +116,8 @@ export function save(data) {
   const bytes = enc.encode(JSON.stringify(data)),
     k = key,
     s = salt,
+    ageLimit = data.ageLimit,
+    profile = !!data.contact,
     factorUsed = factor;
   return (chain = chain
     .catch(() => {})
@@ -113,6 +125,8 @@ export function save(data) {
       const i = crypto.getRandomValues(new Uint8Array(12)),
         c = await crypto.subtle.encrypt({ name: "AES-GCM", iv: i }, k, bytes);
       const str = JSON.stringify({
+        ageLimit,
+        profile,
         factor: factorUsed,
         i: to64(i),
         s: to64(s),
@@ -170,7 +184,7 @@ function material(pass, secret, required) {
 export async function rotate(data, current, secret, next, newSecret = "") {
   if (!raw || !key || next.length < 12)
     throw Error("Use at least 12 characters");
-  await unlock(current, secret);
+  await openVault(current, secret);
   const prior = { key, salt, factor };
   const s = crypto.getRandomValues(new Uint8Array(16));
   const k = await derive(material(next, newSecret, !!newSecret), s);

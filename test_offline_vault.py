@@ -29,12 +29,19 @@ with sync_playwright() as playwright:
 
     page = open_workspace()
     action("guest")
+    page.locator('[name=birth]').fill("2020-01-01")
+    submit()
+    page.get_by_text("You must be at least", exact=False).wait_for()
+    page.locator('[name=birth]').fill("1990-04-23")
+    submit()
     page.locator("#ask input").fill(f"Remind me to {marker} tomorrow at 9 am")
     page.locator("#ask input").press("Enter")
     submit()
     page.get_by_text(marker, exact=False).first.wait_for()
     action("vault")
     action("setup")
+    page.locator('[name=email]').fill("sample@example.org")
+    page.locator('[name=mobile]').fill("+442079460123")
     for name in ("pass", "again"):
         page.locator(f'dialog [name="{name}"]').fill(password)
     submit()
@@ -43,18 +50,20 @@ with sync_playwright() as playwright:
     action("lock")
     page.locator("#login").wait_for()
     snapshot = page.evaluate("localStorage.getItem('eq.v1')")
+    assert "example.org" not in snapshot and "442079460123" not in snapshot
     assert snapshot and marker not in snapshot and password not in snapshot
     page.close()
 
     page = open_workspace()
     page.locator("#login").wait_for()
+    page.locator("[name=identifier]").fill("sample@example.org")
     assert marker not in page.locator("body").inner_text()
     page.locator('#login [name="pass"]').fill(token_urlsafe(24))
-    page.locator("#login button").click()
+    page.locator("#login button[type=submit]").click()
     page.get_by_text("Unable to unlock", exact=False).wait_for()
     assert page.evaluate("localStorage.getItem('eq.v1')") == snapshot
     page.locator('#login [name="pass"]').fill(password)
-    page.locator("#login button").click()
+    page.locator("#login button[type=submit]").click()
     page.get_by_text(marker, exact=False).first.wait_for()
     assert not errors, errors
     browser.close()
