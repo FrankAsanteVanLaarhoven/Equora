@@ -1,4 +1,19 @@
 import {refreshPublic,guidance,changelog,taxLogin} from "./hmrc-public.mjs";
+import {
+  authorizationUrl,
+  exchangeCode,
+  getCompanyProfile,
+  getIncomeTaxObligations,
+  getVatLiabilities,
+  getVatObligations,
+  getVatReturn,
+  mobileFraudHeaders,
+  pkcePair,
+  reconcileVatReturn,
+  refreshAccessToken,
+  submitVatReturn,
+  validateVatReturn,
+} from "./hmrc-api.mjs";
 import { safetySignal } from "./safety.js";
 import { companionFor, companionPets } from "./companions.js";
 import { greeting } from "./welcome.js";
@@ -360,6 +375,7 @@ let data = {
     files: [],
     cases: [],
     runs: [],
+    hmrc: {},
     mode: "System",
     size: 100,
     bold: false,
@@ -377,6 +393,9 @@ let data = {
   busy = false;
 const lang = () => copy.find((c) => c[1] === data.language) || copy[0];
 const paint = () => createIcons({ icons });
+function safeOrb(el) {
+  try { orb(el); } catch { el?.classList.add("orb-fallback"); }
+}
 function theme() {
   document.body.classList.toggle("heavy", data.bold);
   $("nav").dir = ["ar", "fa", "ur"].includes(lang()[0]) ? "rtl" : "ltr";
@@ -2577,7 +2596,7 @@ function render() {
     void checkWatch();
   }
   paint();
-  orb($(".orb"));
+  safeOrb($(".orb"));
 }
 function inPeriod(at) {
   let d = new Date(at),
@@ -3158,7 +3177,175 @@ function familyActions(x) {
     btn("family", "Household members", "UsersRound", "secondary")
   );
 }
-let taxRequest;
+let hmrcPending, taxRequest;
+const DeviceTools = registerPlugin("DeviceTools");
+const hmrcRedirect = "urn:ietf:wg:oauth:2.0:oob";
+const taxYearFrom = "2026-04-06", taxYearTo = "2027-04-05";
+const hmrcApiRequest = (request) => {
+  if (!native || data.offline) throw Error("HMRC API access needs the native app and an enabled connection.");
+  return CapacitorHttp.request({ ...request, connectTimeout: 10000, readTimeout: 12000, disableRedirects: true });
+};
+async function hmrcAuditHeaders() {
+  if (!native) throw Error("HMRC tax APIs are available from the native mobile app only.");
+  const telemetry = await DeviceTools.hmrcTelemetry();
+  data.hmrc.auditUserId ||= id();
+  const h = mobileFraudHeaders({
+    telemetry, userId: data.hmrc.auditUserId,
+    width: window.screen.width * devicePixelRatio,
+    height: window.screen.height * devicePixelRatio,
+    pixelRatio: devicePixelRatio,
+    colourDepth: window.screen.colorDepth,
+    timezone: new Date().getTimezoneOffset(),
+  });
+  return h;
+}
+async function hmrcAuthorized(fn) {
+  const h = (data.hmrc ??= {});
+  if (!h.token?.access_token) throw Error("Connect an HMRC account first.");
+  const headers = await hmrcAuditHeaders();
+  try {
+    return await fn({ token: h.token, headers });
+  } catch (error) {
+    if (error.status !== 401 || !h.token.refresh_token) throw error;
+    const fresh = await refreshAccessToken({ token: h.token, clientId: h.clientId, clientSecret: h.clientSecret, request: hmrcApiRequest });
+    h.token = { ...fresh, environment: "sandbox" };
+    await save(data);
+    return fn({ token: h.token, headers: await hmrcAuditHeaders() });
+  }
+}
+function hmrcSummary() {
+  const h = data.hmrc || {}, parts = [];
+  const showList = (title, value, kind) => {
+    const rows = value?.obligations || value?.liabilities || [];
+    if (!rows.length) return;
+    parts.push(`<h3>${title}</h3>${rows.map((item) => `<article class="card"><strong>${safe(kind === "liability" ? "Payment liability" : item.status === "F" ? "Fulfilled" : "Open obligation")}</strong><p>${item.start ? safe(item.start + " to " + item.end) + " · " : ""}${item.due ? "Due " + safe(item.due) : item.received ? "Received " + safe(item.received) : ""}</p>${kind === "liability" ? `<p>Original £${safe(item.originalAmount || "0.00")} · outstanding £${safe(item.outstandingAmount || "0.00")}</p>` : ""}</article>`).join("")}`);
+  };
+  showList("Personal · MTD Income Tax obligations", h.incomeTax, "obligation");
+  showList("Business · VAT obligations", h.vatObligations, "obligation");
+  showList("Business · VAT liabilities", h.vatLiabilities, "liability");
+  const receipts = (h.receipts || []).slice(-5).reverse().map((receipt) => `<article class="card"><strong>HMRC VAT submission receipt</strong><p>${safe(receipt.result?.formBundleNumber || receipt.result?.chargeRefNumber || "Submitted; HMRC reference not returned")} · ${safe(new Date(receipt.submittedAt).toLocaleString("en-GB"))}</p><p>${safe(receipt.reconciliation || "Reconciliation pending")}</p>${btn("hmrcReconcile:" + safe(receipt.periodKey), "Reconcile with HMRC", "RefreshCw", "secondary")}</article>`).join("");
+  if (receipts) parts.push("<h3>Submission receipts</h3>" + receipts);
+  return parts.join("");
+}
+function hmrcWorkspace() {
+  const h = (data.hmrc ??= {});
+  if (!persistent()) return modal("HMRC and business tax", "<p>Credentials and tax identifiers need an encrypted workspace. Enable encrypted local saving before connecting.</p>" + btn("setup", "Protect this workspace", "LockKeyhole", "primary"));
+  const accountType = ["personal", "business", "agent"].includes(h.accountType) ? h.accountType : "personal";
+  const result = h.token?.access_token
+    ? `<p><strong>Connected to HMRC sandbox</strong> · ${safe(role)} account. Production access is not enabled.</p>${btn("hmrcSync", "Refresh obligations and liabilities", "RefreshCw", "primary")}${btn("hmrcPrepare", "Prepare a VAT return", "Receipt", "secondary")}`
+    : `<p>Connect using the HMRC sandbox. HMRC opens its own sign-in page; Equora never asks for your Government Gateway password.</p>${btn("hmrcAuthorize", "Continue to HMRC sandbox", "ExternalLink", "primary")}`;
+  const codeForm = hmrcPending ? form("hmrcCode", field("code", "One-time code shown by HMRC", "", "text", 'inputmode="text" autocomplete="one-time-code" required maxlength="120"'), "Finish secure connection") : "";
+  const obligations = h.token ? hmrcSummary() : "";
+  return modal(
+    "HMRC and business tax",
+    quiet() +
+      `<p>Sandbox API only. HMRC registration and access approval are required before production. API access will pause if the required fraud-prevention headers fail validation.</p>${result}` +
+      (h.accountType === "agent" ? `<p>Use your own Agent Services Account. Each client must first authorise you for the relevant service. Equora does not use a client’s Government Gateway credentials or grant itself authority.</p>${go("hmrcAgent", "HMRC agent authorisation guidance", "ExternalLink")}` : "") +
+      form("hmrcConfig", `<label>Account type<select name="accountType"><option value="personal" ${accountType === "personal" ? "selected" : ""}>Personal</option><option value="business" ${accountType === "business" ? "selected" : ""}>Business</option><option value="agent" ${accountType === "agent" ? "selected" : ""}>Tax agent</option></select></label>` +
+        field("clientId", "HMRC sandbox application client ID", h.clientId || "", "text", 'autocomplete="off" required') +
+        field("clientSecret", "HMRC sandbox application client secret", h.clientSecret || "", "password", 'autocomplete="new-password" required') +
+        field("nino", "National Insurance number · personal MTD only", h.nino || "", "text", 'autocomplete="off" spellcheck="false"') +
+        field("vrn", "VAT registration number · business MTD only", h.vrn || "", "text", 'inputmode="numeric" autocomplete="off"') +
+        `<p>The client ID and secret, tax references, access token and receipts are saved only inside this encrypted workspace. This prototype stores credentials locally; do not use a production HMRC secret here.</p>` +
+        `<p>HMRC requires device and network audit headers for Income Tax and VAT APIs. Equora collects the device ID, local IPs, screen and OS details when you request a refresh, and sends them with that request. This build has not yet passed HMRC’s fraud-header validator.</p>` +
+        check("auditConsent", "I understand required device audit data is sent to HMRC when I request a tax API refresh.", h.auditConsent) +
+        "<p>Personal MTD Income Tax and business VAT are separate authorisations and eligibility rules. Agent API access also depends on client authorisation in HMRC.</p>", "Save encrypted HMRC setup") +
+      codeForm +
+      `<h3>Companies House</h3><p>Use the official public company profile API for accounts and confirmation-statement dates.</p>` +
+      form("companyLookup", field("companyNumber", "Company number", h.companyNumber || "", "text", 'autocomplete="off"') + field("companyApiKey", "Companies House API key", h.companyApiKey || "", "password", 'autocomplete="new-password"') + "<small>Company number and API key are kept in the encrypted local workspace.</small>", "Check filing deadlines") +
+      obligations +
+      go("hmrcAccount", "Open HMRC tax account", "ExternalLink") +
+      go("hmrcDeveloper", "HMRC Developer Hub", "ExternalLink") +
+      backLife("tax"),
+  );
+}
+function hmrcVatPreparation() {
+  const open = data.hmrc?.vatObligations?.obligations?.filter((item) => item.status === "O" && item.periodKey) || [];
+  if (!open.length) return modal("Prepare VAT return", "<p>Fetch current HMRC VAT obligations first. Period keys are kept internal and are not displayed.</p>" + btn("hmrcSync", "Refresh VAT obligations", "RefreshCw", "primary") + backLife("tax"));
+  const options = open.map((item) => item.periodKey);
+  const labels = open.map((item) => `${item.end ? "Period ending " + item.end : "Open VAT period"} · due ${item.due || "date unavailable"}`);
+  const h = data.hmrc || {};
+  const box = (name, label) => field(name, label, h.draft?.[name] ?? "", "number", 'min="-999999999999.99" max="999999999999.99" step="0.01" required');
+  modal("Prepare a VAT return", `<p>Enter the nine boxes from reviewed records. Equora does not infer tax treatment or submit in the background. Compare against your own records before continuing.</p>` +
+    form("hmrcVatDraft", `<label>Open return period<select name="periodKey">${open.map((item, i) => `<option value="${safe(options[i])}">${safe(labels[i])}</option>`).join("")}</select></label>` +
+      box("vatDueSales", "Box 1 · VAT due on sales and other outputs") + box("vatDueAcquisitions", "Box 2 · VAT due on acquisitions from EU member states") + box("totalVatDue", "Box 3 · Total VAT due") + box("vatReclaimedCurrPeriod", "Box 4 · VAT reclaimed on purchases and inputs") + box("netVatDue", "Box 5 · Net VAT to pay or reclaim") + box("totalValueSalesExVAT", "Box 6 · Total value of sales excluding VAT") + box("totalValuePurchasesExVAT", "Box 7 · Total value of purchases excluding VAT") + box("totalValueGoodsSuppliedExVAT", "Box 8 · Total value of supplies of goods excluding VAT") + box("totalAcquisitionsExVAT", "Box 9 · Total value of acquisitions excluding VAT"), "Review declaration"));
+}
+function hmrcConfirmVat() {
+  const agent = data.hmrc?.accountType === "agent";
+  const declaration = agent
+    ? "I confirm that my client has received a copy of the information contained in this return and approved the information as being correct and complete to the best of their knowledge and belief."
+    : "When you submit this VAT information you are making a legal declaration that the information is true and complete. A false declaration can result in prosecution.";
+  return modal("Confirm VAT return submission", `<p>${safe(declaration)}</p><p>Submitting sends the values below directly to HMRC. Check every figure and the period first. Equora will not retry automatically.</p><pre>${safe(JSON.stringify(data.hmrc?.draft, null, 2))}</pre>${form("hmrcVatConfirm", check("declaration", "I have checked these figures and confirm the declaration above.", false), "Submit to HMRC sandbox")}`);
+}
+async function checkCompanyFiling() {
+  const h = data.hmrc || {};
+  if (data.offline) throw Error("Enable connections in Settings before checking Companies House.");
+  h.companyProfile = await getCompanyProfile({ companyNumber: h.companyNumber, apiKey: h.companyApiKey, request: hmrcApiRequest });
+  await save(data);
+  const profile = h.companyProfile;
+  const due = [
+    profile.accountsDue && `<li>Accounts due ${safe(profile.accountsDue)}${profile.accountsOverdue ? " · overdue" : ""}</li>`,
+    profile.confirmationDue && `<li>Confirmation statement due ${safe(profile.confirmationDue)}${profile.confirmationOverdue ? " · overdue" : ""}</li>`,
+  ].filter(Boolean).join("");
+  return modal("Companies House filing dates", `<p>${safe(profile.companyName)} · ${safe(profile.companyNumber)} · ${safe(profile.status)}</p>${due ? `<ul>${due}</ul>` : "<p>No next filing dates were returned. Check the official register.</p>"}<p>Checked ${safe(new Date(profile.checkedAt).toLocaleString("en-GB"))}. Verify dates against the register before acting.</p>${go("hmrcCompanyRegister", "Open official company register", "ExternalLink")}${backLife("tax")}`);
+}
+async function beginHmrcAuthorization() {
+  const h = data.hmrc || {};
+  if (!native) throw Error("Connect to HMRC from the native mobile app.");
+  if (data.offline) throw Error("Enable connections in Settings before opening HMRC.");
+  if (!h.clientId || !h.clientSecret || !h.accountType) throw Error("Save your HMRC sandbox application settings first.");
+  const pair = await pkcePair();
+  hmrcPending = { verifier: pair.verifier, state: pair.state, createdAt: Date.now() };
+  await Browser.open({ url: authorizationUrl({ clientId: h.clientId, redirectUri: hmrcRedirect, state: pair.state, challenge: pair.challenge, accountType: h.accountType }) });
+  return hmrcWorkspace();
+}
+async function finishHmrcAuthorization(code) {
+  const pending = hmrcPending;
+  const h = data.hmrc || {};
+  if (!pending || Date.now() - pending.createdAt > 10 * 60 * 1000) throw Error("The one-time HMRC sign-in expired. Start again.");
+  if (!code?.trim()) throw Error("Enter the one-time code shown by HMRC.");
+  const token = await exchangeCode({ code: code.trim(), verifier: pending.verifier, redirectUri: hmrcRedirect, clientId: h.clientId, clientSecret: h.clientSecret, request: hmrcApiRequest });
+  h.token = { ...token, environment: "sandbox" };
+  h.connectedAt = new Date().toISOString();
+  hmrcPending = null;
+  await save(data);
+  return hmrcWorkspace();
+}
+async function syncHmrcObligations() {
+  const h = data.hmrc || {};
+  if (data.offline) throw Error("Enable connections in Settings before connecting to HMRC.");
+  if (!h.auditConsent) throw Error("Review and accept the HMRC device-audit notice in the connection settings first.");
+  if (["personal", "agent"].includes(h.accountType) && !h.nino) throw Error("Add the National Insurance number for this personal tax account or authorised agent client.");
+  if (["business", "agent"].includes(h.accountType) && !h.vrn) throw Error("Add the VAT registration number for this business tax account or authorised agent client.");
+  await hmrcAuthorized(async ({ token, headers }) => {
+    const accountType = h.accountType;
+    if (["personal", "agent"].includes(accountType) && h.nino) {
+      h.incomeTax = await getIncomeTaxObligations({ nino: h.nino, type: "income-and-expenditure", from: taxYearFrom, to: taxYearTo, token, headers, request: hmrcApiRequest });
+    }
+    if (["business", "agent"].includes(accountType) && h.vrn) {
+      const [obligations, liabilities] = await Promise.all([
+        getVatObligations({ vrn: h.vrn, from: taxYearFrom, to: taxYearTo, token, headers, request: hmrcApiRequest }),
+        getVatLiabilities({ vrn: h.vrn, from: taxYearFrom, to: taxYearTo, token, headers, request: hmrcApiRequest }),
+      ]);
+      h.vatObligations = obligations;
+      h.vatLiabilities = liabilities;
+    }
+    h.lastSyncedAt = new Date().toISOString();
+  });
+  await save(data);
+  return hmrcWorkspace();
+}
+async function reconcileHmrc(periodKey) {
+  const h = data.hmrc || {};
+  const draft = h.drafts?.[periodKey];
+  if (!draft) throw Error("No saved local return is linked to this HMRC period.");
+  const observed = await hmrcAuthorized(({ token, headers }) => getVatReturn({ vrn: h.vrn, periodKey, token, headers, request: hmrcApiRequest }));
+  const result = reconcileVatReturn(draft, observed);
+  const receipt = h.receipts?.find((item) => item.periodKey === periodKey);
+  if (receipt) receipt.reconciliation = result.matched ? "HMRC return matches all nine saved boxes." : "Differences: " + Object.entries(result.differences).map(([key, amount]) => `${key} £${amount.toFixed(2)}`).join(", ");
+  await save(data);
+  return hmrcWorkspace();
+}
 function taxUpdates() {
   if (!ukFor(data.region) || locked) return;
   modal(
@@ -3285,7 +3472,8 @@ function life(x) {
       : "") +
     familyActions(x) +
     (x === "tax" && uk
-      ? row(
+      ? row("hmrcWorkspace", "HMRC and business tax", "Connect sandbox · VAT · Income Tax · filing deadlines", "Landmark") +
+        row(
           "hmrcUpdates",
           "HMRC updates",
           "Public guidance and software changes",
@@ -3993,6 +4181,14 @@ async function action(code) {
     case "hmrcAccount": return externalPlace(taxLogin);
     case "hmrcGuide": return externalPlace(guidance);
     case "hmrcLog": return externalPlace(changelog);
+    case "hmrcWorkspace": return hmrcWorkspace();
+    case "hmrcAuthorize": return beginHmrcAuthorization();
+    case "hmrcSync": return syncHmrcObligations();
+    case "hmrcPrepare": return hmrcVatPreparation();
+    case "hmrcReconcile": return reconcileHmrc(x);
+    case "hmrcAgent": return externalPlace("https://www.gov.uk/guidance/how-to-get-authorised-to-act-as-a-tax-agent-on-behalf-of-your-clients");
+    case "hmrcDeveloper": return externalPlace("https://developer.service.hmrc.gov.uk/");
+    case "hmrcCompanyRegister": return externalPlace(data.hmrc?.companyProfile?.source || "https://find-and-update.company-information.service.gov.uk/");
     case "dates":
       return modal(
         "2025–26 • Self Assessment",
@@ -4587,6 +4783,61 @@ async function handle(formEl) {
   if (locked && !(fresh && ["create", "guestAge"].includes(formEl.id)) && !["login", "scanRisk", "guardBudget"].includes(formEl.id))
     return;
   switch (formEl.getAttribute("id")) {
+    case "hmrcConfig": {
+      if (!persistent()) throw Error("Protect this workspace before saving tax credentials.");
+      if (!["personal", "business", "agent"].includes(o.accountType)) throw Error("Choose a valid HMRC account type.");
+      if (!o.clientId.trim() || !o.clientSecret.trim()) throw Error("Enter the HMRC sandbox application client ID and secret.");
+      data.hmrc = { ...(data.hmrc || {}), accountType: o.accountType, clientId: o.clientId.trim(), clientSecret: o.clientSecret.trim(), nino: o.nino.replaceAll(" ", "").toUpperCase(), vrn: o.vrn.replaceAll(" ", ""), auditConsent: !!o.auditConsent };
+      await save(data);
+      return hmrcWorkspace();
+    }
+    case "hmrcCode":
+      return finishHmrcAuthorization(o.code);
+    case "companyLookup": {
+      if (!persistent()) throw Error("Protect this workspace before saving the Companies House API key.");
+      data.hmrc = { ...(data.hmrc || {}), companyNumber: o.companyNumber.trim().toUpperCase(), companyApiKey: o.companyApiKey.trim() };
+      await save(data);
+      return checkCompanyFiling();
+    }
+    case "hmrcVatDraft": {
+      const values = validateVatReturn(Object.fromEntries(Object.entries(o).filter(([key]) => key !== "periodKey").map(([key, value]) => [key, Number(value)])));
+      const periodKey = o.periodKey;
+      if (!periodKey) throw Error("Choose an open VAT return period.");
+      data.hmrc.draft = values;
+      data.hmrc.drafts ||= {};
+      data.hmrc.drafts[periodKey] = values;
+      data.hmrc.draftPeriodKey = periodKey;
+      await save(data);
+      return hmrcConfirmVat();
+    }
+    case "hmrcVatConfirm": {
+      if (!o.declaration) throw Error("Confirm the VAT declaration after checking every figure.");
+      const h = data.hmrc || {}, periodKey = h.draftPeriodKey;
+      if (!periodKey || !h.draft) throw Error("Prepare and review the VAT return first.");
+      let receipt;
+      try {
+        receipt = await hmrcAuthorized(({ token, headers }) => submitVatReturn({ vrn: h.vrn, periodKey, values: h.draft, confirmed: true, token, headers, request: hmrcApiRequest, agent: h.accountType === "agent" }));
+      } catch (error) {
+        if (error.status) throw error;
+        throw Error("The network ended before Equora could confirm the submission. Refresh the HMRC return before trying again; do not resubmit until its status is checked.");
+      }
+      h.receipts ||= [];
+      receipt.reconciliation = "Submission accepted; waiting for the HMRC return to become available for reconciliation.";
+      h.receipts.push(receipt);
+      h.receipts = h.receipts.slice(-50);
+      delete h.draft;
+      delete h.draftPeriodKey;
+      await save(data);
+      try {
+        const observed = await hmrcAuthorized(({ token, headers }) => getVatReturn({ vrn: h.vrn, periodKey, token, headers, request: hmrcApiRequest }));
+        const comparison = reconcileVatReturn(h.drafts?.[periodKey], observed);
+        receipt.reconciliation = comparison.matched ? "HMRC return matches all nine saved boxes." : "Differences: " + Object.entries(comparison.differences).map(([key, amount]) => `${key} £${amount.toFixed(2)}`).join(", ");
+        await save(data);
+      } catch {
+        // Submission already succeeded. Keep its receipt and let the user reconcile later.
+      }
+      return modal("VAT return submitted", `<p>HMRC accepted the request. Reference: ${safe(receipt.result.formBundleNumber || receipt.result.chargeRefNumber || "No reference returned")}</p><p>Submitted ${safe(new Date(receipt.submittedAt).toLocaleString("en-GB"))}.</p><p>${safe(receipt.reconciliation)}</p>${backLife("tax")}`);
+    }
     case "pin":
       if (geo) {
         stopGeo(geo);
@@ -5293,7 +5544,7 @@ async function boot() {
     <div id="access"><p role="status">Checking local storage…</p></div>
     ${emergencyButtons()}</div>`;
   paint();
-  orb($(".orb"));
+  safeOrb($(".orb"));
   const access = $("#access");
   try {
     const saved = await read();

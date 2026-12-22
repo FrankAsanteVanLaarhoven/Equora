@@ -7,6 +7,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.speech.*;
 import android.util.Base64;
+import java.net.NetworkInterface;
+import java.net.InetAddress;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.UUID;
 import com.getcapacitor.*;
 import com.getcapacitor.annotation.*;
 import com.google.mlkit.vision.common.InputImage;
@@ -16,6 +23,30 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 @CapacitorPlugin(name="DeviceTools",permissions={@Permission(alias="mic",strings={Manifest.permission.RECORD_AUDIO})})
 public class DeviceTools extends Plugin {
  private SpeechRecognizer mic;
+ @PluginMethod public void hmrcTelemetry(PluginCall call){
+  try {
+   var prefs=getContext().getSharedPreferences("equora_audit",0);
+   String deviceId=prefs.getString("device_id",null);
+   if(deviceId==null){deviceId=UUID.randomUUID().toString();prefs.edit().putString("device_id",deviceId).apply();}
+   java.util.TreeSet<String> addresses=new java.util.TreeSet<>();
+   var interfaces=NetworkInterface.getNetworkInterfaces();
+   while(interfaces!=null && interfaces.hasMoreElements()){
+    var network=interfaces.nextElement();
+    if(!network.isUp() || network.isLoopback()) continue;
+    var ips=network.getInetAddresses();
+    while(ips.hasMoreElements()){
+     InetAddress address=ips.nextElement();
+     if(!address.isLoopbackAddress() && !address.isLinkLocalAddress()) addresses.add(address.getHostAddress().split("%",2)[0]);
+    }
+   }
+   var stamp=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",Locale.ROOT);stamp.setTimeZone(TimeZone.getTimeZone("UTC"));
+   JSArray list=new JSArray();for(String ip:addresses)list.put(ip);
+   JSObject out=new JSObject();out.put("deviceId",deviceId);out.put("localIps",list);out.put("localIpsTimestamp",stamp.format(new Date()));
+   out.put("osFamily","Android");out.put("osVersion",Build.VERSION.RELEASE);out.put("manufacturer",Build.MANUFACTURER);out.put("model",Build.MODEL);
+   call.resolve(out);
+  }catch(Exception e){call.reject("Could not collect required HMRC device audit data.");}
+ }
+
  @PluginMethod public void readText(PluginCall call){
   try {
    byte[] raw=Base64.decode(call.getString("body",""),Base64.DEFAULT);

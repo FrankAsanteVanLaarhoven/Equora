@@ -15,22 +15,25 @@ Equora helps people organise household tasks, find public-service information, t
 | Area | Current status |
 | --- | --- |
 | iOS | Local development build; device acceptance and accessibility review remain in progress |
-| Android | Native project present; physical-device acceptance remains in progress |
+| Android | Debug build compiled and installed on the emulator; physical-device acceptance remains blocked until ADB detects the phone |
 | Browser | Vite development build with local workspace support |
 | Data and account model | Encrypted local workspace; sign-in details are local to this installation |
 | Remote accounts and recovery | Verified email/phone accounts, cloud sync and cross-device recovery are not provided |
-| External actions | Guidance and editable drafts only; Equora does not submit applications, cancel contracts or confirm provider outcomes |
+| External actions | HMRC sandbox VAT submission is declaration-gated; no applications, cancellations or third-party provider actions are automated |
 
 ## Capabilities
 
 - **Household planning:** budgets, subscriptions, fuel records, family dates, reminders, deals and outings.
 - **Public-service discovery:** UK benefit, Jobcentre Plus and job-search routes, with local records and follow-up planning.
+- **Tax workspace (sandbox development):** HMRC-hosted OAuth sign-in, separate personal MTD Income Tax and business VAT reads, VAT obligation/liability summaries, reviewed nine-box VAT preparation, explicit declaration-gated submission, receipt history and reconciliation. Tax-agent access requires an Agent Services Account and client authorisation arranged directly with HMRC. Companies House account and confirmation-statement dates come from its official company profile API.
 - **Safety and scam support:** suspicious-message guidance, manually saved caller labels, incident notes and urgent-help shortcuts.
 - **Documents and accessibility tools:** camera/file text recognition, QR checks, on-device speech input where supported, and optional offline translation where platform models are available.
 - **Per-profile companions:** choose from the Codex, Dewey, Fireball, Hoots, Rocky, Seedy, Stacky, BSOD and Null Signal companions for the workspace profile or each household profile, or hide the pet. Choices are encrypted when local saving is enabled.
 - **Local privacy controls:** encrypted vault, optional device authentication, user-controlled reminders and local-only records.
 
 The app can prepare editable enquiries and response text. A draft is not sent automatically. Provider links, availability, prices and eligibility must be checked with the source before action.
+
+HMRC integration is sandbox-only and requires the developer’s own sandbox application credentials. Equora never requests a Government Gateway password. HMRC tax requests are gated on device fraud-prevention data; the mobile implementation has not been verified with HMRC’s fraud-prevention test API and must not be treated as production-compliant. Personal tax coverage is currently limited to the documented MTD Income Tax obligations endpoint; it is not a complete personal tax account. Companies House lookup needs an API key. Do not enter production secrets or real tax identifiers in this development build.
 
 ### Public information and source quality
 
@@ -96,6 +99,7 @@ See the dated [quality and acceptance records](docs/quality/) for scope, evidenc
 - Add consent-based review of user-selected email archives/accounts, with source-linked subscription and attention findings and unsent response drafts.
 - Define a user-controlled import route for message history; iOS applications cannot read every existing Messages conversation.
 - Complete live captions, provider-backed outcomes, caller/SMS protection and local assistant integrations.
+- Validate the HMRC sandbox OAuth and delegated-agent workflows with registered test credentials, then pass the HMRC fraud-prevention header test suite before considering production HMRC integration.
 - Review dependency warnings, privacy controls and security boundaries before any wider distribution.
 
 ## Licence and third-party data

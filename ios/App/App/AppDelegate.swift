@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import Darwin
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -72,6 +73,7 @@ public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
  public let identifier = "DeviceTools"
  public let jsName = "DeviceTools"
  public let pluginMethods: [CAPPluginMethod] = [
+  CAPPluginMethod(name:"hmrcTelemetry",returnType:CAPPluginReturnPromise),
   CAPPluginMethod(name:"readText",returnType:CAPPluginReturnPromise),
   CAPPluginMethod(name:"providers",returnType:CAPPluginReturnPromise),
   CAPPluginMethod(name:"socialLogin",returnType:CAPPluginReturnPromise),
@@ -84,6 +86,33 @@ public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
  private var pending: CAPPluginCall?
  private var recognizer: SFSpeechRecognizer?
  private var deadline: DispatchWorkItem?
+
+ @objc func hmrcTelemetry(_ call: CAPPluginCall) {
+  let defaults=UserDefaults.standard
+  let deviceId=defaults.string(forKey:"equora.hmrc.device-id") ?? UUID().uuidString.lowercased()
+  defaults.set(deviceId,forKey:"equora.hmrc.device-id")
+  var addresses=Set<String>()
+  var first: UnsafeMutablePointer<ifaddrs>?
+  if getifaddrs(&first)==0 {
+   var item=first
+   while let current=item {
+    let entry=current.pointee
+    if let address=entry.ifa_addr, (address.pointee.sa_family == UInt8(AF_INET) || address.pointee.sa_family == UInt8(AF_INET6)) {
+     var host=[CChar](repeating:0,count:Int(NI_MAXHOST))
+     let len=socklen_t(address.pointee.sa_len)
+     if getnameinfo(address,len,&host,socklen_t(host.count),nil,0,NI_NUMERICHOST)==0 {
+      let value=String(cString:host).split(separator:"%").first.map(String.init) ?? ""
+      if !value.isEmpty && value != "127.0.0.1" && value != "::1" { addresses.insert(value) }
+     }
+    }
+    item=entry.ifa_next
+   }
+   freeifaddrs(first)
+  }
+  let formatter=ISO8601DateFormatter();formatter.formatOptions=[.withInternetDateTime,.withFractionalSeconds]
+  let device=UIDevice.current
+  call.resolve(["deviceId":deviceId,"localIps":Array(addresses).sorted(),"localIpsTimestamp":formatter.string(from:Date()),"osFamily":"iOS","osVersion":device.systemVersion,"manufacturer":"Apple","model":device.model])
+ }
 
  @objc func readText(_ call: CAPPluginCall) {
   guard let data = Data(base64Encoded:call.getString("body") ?? "") else {call.reject("Image required");return}
