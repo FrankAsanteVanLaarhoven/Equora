@@ -1,3 +1,4 @@
+import { safetySignal } from "./safety.js";
 import { greeting } from "./welcome.js";
 import { meetsAge, minimumAge, contactDetails, parseContact, regions as phoneRegions } from "./identity.js";
 import { CapacitorHttp } from "@capacitor/core";
@@ -2035,7 +2036,7 @@ function renderFresh(el, list) {
   el.innerHTML = list.length
     ? '<div class="deal-grid">' + list.map((item, i) => {
         const image = item.image
-          ? `<img src="${safe(item.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.deal-photo').classList.add('missing');this.remove()"><span aria-hidden="true">Offer photo unavailable</span>`
+          ? `<img src="${safe(item.image)}" alt="${safe(item.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.deal-image')?.classList.add('missing');this.remove()"><span aria-hidden="true">Offer photo unavailable</span>`
           : '<span aria-hidden="true">Offer photo not supplied</span>';
         const price = item.price ? `<strong class="deal-price">${safe(item.price)}</strong>` : "";
         const discount = item.discount ? `<span class="deal-discount">${safe(item.discount)}</span>` : "";
@@ -4552,7 +4553,7 @@ async function handle(formEl) {
       return checkNumber(phone(o.phone));
     case "safetyCheck": {
       const text = String(o.text || "").normalize("NFKC").toLowerCase();
-      const immediate = /\b(kill myself|end my life|suicide|overdose|taken too many|going to hurt (?:myself|them)|threatened to kill)\b/.test(text);
+      const immediate = safetySignal(text).urgent;
       return modal(immediate ? "Please get a person involved now" : "Keep talking to someone you trust",
         quiet() + (immediate ? "<p>These words may indicate urgent danger. Equora cannot tell what will happen. If anyone may be in immediate danger, call 999. For urgent mental health help in England, call 111 and choose the mental health option. You can also call Samaritans on 116 123.</p>" : "<p>No urgent phrase was matched. This does not mean everything is safe. If you are worried, contact someone you trust or a health professional.</p>") +
         call999 + row("aid:wellbeing", "Mental health support", "NHS 111, Samaritans and crisis text", "HeartHandshake") +

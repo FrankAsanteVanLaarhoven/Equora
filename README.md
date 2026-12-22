@@ -1,6 +1,27 @@
-# Equora 0.6 · Money and family calendar
+# Equora 0.7 · Everyday support and planning
 
-For a physical phone, see [iPhone setup](workstation/iPhone.md). The deployment ZIP uses Start-iPhone.command. The browser release below is separate.
+Equora is a private, mobile-first support and planning workspace for household decisions, public services, personal safety, and everyday tasks. This repository is an active development project; features and platform integrations are at different levels of readiness.
+
+**Repository:** [FrankAsanteVanLaarhoven/Equora](https://github.com/FrankAsanteVanLaarhoven/Equora) · **License:** see repository files and dependency notices before redistribution.
+
+## Current capabilities
+
+- Household planning for budgets, subscriptions, fuel, family dates, reminders, deals, and outings.
+- UK public-service discovery, including Jobcentre Plus, job search, benefits guidance, and drug, alcohol, and mental-health support links.
+- Scam and suspicious-message guidance, local caller labels, incident notes, and urgent-help shortcuts. Caller labels do not establish identity; records are not sent to authorities automatically.
+- Document OCR, QR checking, on-device voice input where supported, local reminders, and optional offline translation on supported devices.
+- Public UK deal feeds with source links and supplied offer photos. Coverage, price, stock, and local eligibility are not guaranteed.
+- Encrypted local workspace storage, with optional device authentication. Sign-in identifiers in this development build are local; verified remote accounts and cross-device recovery are not currently provided.
+
+### Safety boundary
+
+Equora is not an emergency dispatch, medical, addiction-treatment, or clinical risk assessment service. Text checks look for a limited set of explicit phrases; they cannot predict suicide, violence, or other outcomes and may miss context. If someone is in immediate danger in the UK, call 999. In England, call NHS 111 and choose the mental-health option for urgent mental-health help. Samaritans: 116 123. For suspected overdose or unconsciousness, call 999.
+
+### Development status
+
+The browser and native projects share app code, but OS permissions, biometrics, camera/OCR, notifications, offline speech and translation vary by platform and device. Live captions, call/SMS screening extensions, provider-confirmed outcomes, and external identity sign-in require additional implementation, configuration, and acceptance testing. Do not treat a visible entry point as proof that an external provider completed an action. Physical-device and accessibility acceptance remain in progress.
+
+For iPhone setup, see [workstation/iPhone.md](workstation/iPhone.md). The browser and native builds have separate runtime requirements.
 
 ## Start here
 
@@ -27,7 +48,7 @@ In Settings turn off the external-connection block to use provider links or live
 
 ## Validation and release gates
 
-The Linux build passed 48 Node tests and six Chromium scripts. A separate opt-in test, test_feeds.py, exercised the loopback preview and live category feeds with the watch. This can fail if the network, published posts or provider rules change. Tests include calendar boundaries, effective cancellations, expense totals, full-tank calculations, helper edits, fee comparison and offer matching. No real subscriptions, bookings, payments or messages were submitted.
+The current local verification run passed `npm test` (62 Node tests), `npm run build` (Vite single-file build; 1.33 MB HTML, 397.96 kB gzip), and `git diff --check`. These checks do not establish physical-device acceptance, visual accessibility, or live-provider correctness. The working tree also contains the existing domain-specific unit and browser verification files; run the relevant device/browser checks before relying on a feature. No real subscriptions, bookings, payments or messages were submitted.
 
 Before production, confirm feed reuse rights, automated access and rate limits with providers. Test on physical iOS and Android devices including notification scheduling, daylight saving, offline transitions and encrypted workspace upgrades. Confirm zero duplicate charges, no unapproved account changes and accurate dates against sample provider statements. Device compilation, signing and delivery of native alerts are unverified here.
 

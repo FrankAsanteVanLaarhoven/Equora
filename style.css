@@ -777,3 +777,6 @@ dialog details summary{cursor:pointer;padding:14px 0;font-weight:600}
 
 .storage-reason { display:block; margin:12px auto; overflow-wrap:anywhere; color:var(--sub) }
 .entry .primary,.entry .secondary { min-height:50px }
+
+.deal-image.missing img { display:none }
+.deal-image.missing > span[aria-hidden="true"] { display:block; padding:16px; text-align:center }
