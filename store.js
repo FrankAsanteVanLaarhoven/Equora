@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { LocalNotifications as Notif } from "@capacitor/local-notifications";
 import { BiometricAuth } from "@aparajita/capacitor-biometric-auth";
 export const native = Capacitor.isNativePlatform();
+let factor = false;
 let db,
   key,
   salt,
@@ -48,10 +49,10 @@ export async function read() {
   } else raw = localStorage.getItem("eq.v1");
   return !!raw;
 }
-export async function unlock(p) {
+export async function unlock(p, secret) {
   let v = JSON.parse(raw),
     s = decode(v.s),
-    k = await derive(p, s);
+    k = await derive(material(p, secret, !!v.factor), s);
   const data = JSON.parse(
     new TextDecoder().decode(
       await crypto.subtle.decrypt(
@@ -62,6 +63,7 @@ export async function unlock(p) {
     ),
   );
   if (native && data.bio) await biometric();
+  factor = !!v.factor;
   key = k;
   salt = s;
   return data;
@@ -89,18 +91,28 @@ export function save(data) {
   if (!key) return Promise.resolve();
   const bytes = enc.encode(JSON.stringify(data)),
     k = key,
-    s = salt;
+    s = salt,
+    factorUsed = factor;
   return (chain = chain
     .catch(() => {})
     .then(async () => {
       const i = crypto.getRandomValues(new Uint8Array(12)),
         c = await crypto.subtle.encrypt({ name: "AES-GCM", iv: i }, k, bytes);
-      const str = JSON.stringify({ i: to64(i), s: to64(s), c: to64(c) });
+      const str = JSON.stringify({
+        factor: factorUsed,
+        i: to64(i),
+        s: to64(s),
+        c: to64(c),
+      });
       if (db)
         await db.run("INSERT OR REPLACE INTO vault (id,payload) VALUES(1,?)", [
           str,
         ]);
-      else localStorage.setItem("eq.v1", str);
+      else {
+        if (localStorage.getItem("eq.v1") !== raw)
+          throw Error("Other workspace changed. Reload before saving.");
+        localStorage.setItem("eq.v1", str);
+      }
       raw = str;
     }));
 }
@@ -131,4 +143,35 @@ export async function alerts(data, ask = false) {
       })),
     });
   return list.length;
+}
+export const needsFactor = () => Boolean(raw && JSON.parse(raw).factor);
+export function newFactor() {
+  return [...crypto.getRandomValues(new Uint8Array(32))]
+    .map((v) => v.toString(16).padStart(2, "0"))
+    .join("");
+}
+function material(pass, secret, required) {
+  if (!required) return pass;
+  if (!/^[a-f0-9]{64}$/.test(secret || ""))
+    throw Error("Enter the 64 character key");
+  return JSON.stringify(["equora.v2", pass, secret]);
+}
+export async function rotate(data, current, secret, next, newSecret = "") {
+  if (!raw || !key || next.length < 12)
+    throw Error("Use at least 12 characters");
+  await unlock(current, secret);
+  const prior = { key, salt, factor };
+  const s = crypto.getRandomValues(new Uint8Array(16));
+  const k = await derive(material(next, newSecret, !!newSecret), s);
+  key = k;
+  salt = s;
+  factor = !!newSecret;
+  try {
+    await save(data);
+  } catch (e) {
+    key = prior.key;
+    salt = prior.salt;
+    factor = prior.factor;
+    throw e;
+  }
 }

@@ -1,6 +1,6 @@
 {
   "name": "equora",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Local support discovery and planning for iOS, Android and browsers",
   "scripts": {
     "test": "node --test",
@@ -14,6 +14,7 @@
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^9.1.2",
     "@capacitor-community/sqlite": "^7.0.3",
+    "@capacitor-mlkit/translation": "7.5.0",
     "@capacitor/android": "^7.6.11",
     "@capacitor/app": "^7.1.2",
     "@capacitor/browser": "^7.0.5",

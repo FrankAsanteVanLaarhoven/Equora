@@ -40,9 +40,16 @@ node_modules/.bin/cap sync "$mode"
 if [ "$mode" = ios ]; then
  xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$PWD/.sim-build" CODE_SIGNING_ALLOWED=NO build
  xcrun simctl install "$udid" .sim-build/Build/Products/Debug-iphonesimulator/App.app
- xcrun simctl launch "$udid" app.equora.local
+ pid=$(xcrun simctl launch "$udid" app.equora.local | awk "{print \$NF}")
+ sleep 4
+ xcrun simctl get_app_container "$udid" app.equora.local data >/dev/null
+ xcrun simctl spawn "$udid" launchctl list | grep -F app.equora.local | grep -w "$pid"
+ echo "Simulator process still running"
 else
  (cd android && ./gradlew :app:assembleDebug)
  adb -s "$serial" install -r android/app/build/outputs/apk/debug/app-debug.apk
  adb -s "$serial" shell am start -W -n app.equora.local/.MainActivity
+ sleep 4
+ adb -s "$serial" shell pidof app.equora.local
+ adb -s "$serial" shell dumpsys activity activities | grep -E "ResumedActivity|topResumedActivity" | grep -F app.equora.local
 fi

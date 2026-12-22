@@ -1,3 +1,38 @@
+import {
+  Scale,
+  CarFront,
+  Receipt,
+  Languages,
+  BadgeCheck,
+  Fingerprint,
+  HeartCrack,
+  ScrollText,
+  GraduationCap,
+  Baby,
+  Pill,
+  School,
+} from "lucide";
+import {
+  skills,
+  chief,
+  guides,
+  listGuides,
+  ukFor,
+  dateAt,
+  estimate,
+  milestones,
+  queueFor,
+  cost,
+  policyTypes,
+  changes,
+  senders,
+  makeDraft,
+  scoreChanges,
+  packs,
+} from "./life.js";
+import { terms, languages, lookup, phrases } from "./words.js";
+import { verifyPair } from "./evidence.js";
+import { needsFactor, newFactor, rotate } from "./store.js";
 import { glyphs, serviceIcons } from "./symbols.js";
 import {
   topics,
@@ -103,6 +138,18 @@ import jsQR from "jsqr";
 import { orb, stop } from "./orb.js";
 const icons = {
   ...glyphs,
+  Scale,
+  CarFront,
+  Receipt,
+  Languages,
+  BadgeCheck,
+  Fingerprint,
+  HeartCrack,
+  ScrollText,
+  GraduationCap,
+  Baby,
+  Pill,
+  School,
   House,
   Search,
   CalendarDays,
@@ -349,7 +396,15 @@ const sourceRow = (s) =>
       : new URL(s.url).hostname,
     serviceIcons[sources.findIndex((v) => v.url === s.url)] || "BookOpen",
   );
-const caseRow = (c) => row("case:" + c.id, c.title, c.stage, "ClipboardList");
+const caseRow = (c) =>
+  row(
+    "case:" + c.id,
+    c.title,
+    c.verified
+      ? "Verified month · " + c.verified.period
+      : "Reported · " + c.stage,
+    "ClipboardList",
+  );
 const ask = () =>
   `<form id="ask" class="ask">${btn("add", "", "Plus", "circle", "Quick actions")}<input autocomplete="off" aria-label="Ask Equora" placeholder="Ask Equora anything…" name="q" maxlength="300"><button class="circle action" aria-label="Send or speak">${icon("AudioLines")}</button></form>`;
 const household = () => (data.household ??= { people: [], relation: 0 });
@@ -572,6 +627,7 @@ function home() {
  <div class="grid quick">${tile("find", lang()[8], "Compass") + tile("new", lang()[9], "Bell", "blue") + tile("scan", lang()[10], "ScanLine", "purple")}</div></div>
  <div>${section("Your next steps", "cases", "Applications")}
  <div class="card feature"><h2>${matches.length ? matches.length + " possible matches" : "Find support for you"}</h2><p>${matches.length ? "Review your circumstances against official guidance." : "Check benefits, discounts and grants in " + regions[data.region] + "."}</p>${btn(matches.length ? "find" : "profile", matches.length ? "Review matches" : "Check my profile", "ArrowRight")}</div>
+ ${data.region <= 3 ? card(row("life:housing", "Need somewhere safe tonight?", "Housing help and charity phone numbers", "House")) : ""}
  ${data.region <= 3 ? card(row("family", "UK family guide", "Children, caring, status and winter help", "UsersRound")) : ""}
  ${data.cases.slice(0, 2).map(caseRow).join("")}
  ${section("Coming up", "plan", "View plan") + card(open.length ? open.slice(0, 3).map(taskRow).join("") : row("new", "Set your first reminder", "Renewals, appointments and routines", "CalendarPlus"))}
@@ -632,6 +688,8 @@ function render() {
           ));
   if (page === "tools")
     body =
+      section("Life management") +
+      lifeGrid() +
       section("Workspace") +
       `<div class="grid">${[
         ["family", "UK family guide", "UsersRound"],
@@ -816,6 +874,7 @@ function showCase(c) {
     c.title,
     `<p>Local tracking only. You apply directly through the provider.</p>
  ${b ? card(`<h3>${b.same ? "Entered amounts agree" : "Mismatch · follow up"}</h3><p>${safe(b.currency)} ${money(b.monthly)} monthly difference · ${money(b.annual)} annualised. Based on your entries, no external verification.</p>`) : ""}
+ ${c.n === 0 ? btn("receipts:" + c.id, c.verified ? "View verified bill" : "Provider evidence · unverified", "BadgeCheck", "secondary") : ""}
  ${form("track", `<input type="hidden" name="id" value="${c.id}">${select("stage", "Your reported status", stages, c.stage)}<label>Checklist and reference<textarea name="note" rows="5" maxlength="2000">${safe(c.note)}</textarea></label>`, "Save progress")}
  ${btn(c.guideKey ? "gvisit:" + c.guideKey.split(":")[0] : "source:" + c.n, "Provider details", "ExternalLink", "secondary") + btn(c.guideKey ? "script:" + c.guideKey.split(":")[0] : "draft:" + c.id, "Draft an enquiry", "Pencil", "secondary") + btn("follow:" + c.id, "Add follow-up", "Bell", "secondary") + (c.guideKey ? btn("review", "Review reminders", "CalendarDays", "secondary") : btn("bill:" + c.id, "Compare monthly bill", "Wallet", "secondary")) + btn("remove:cases:" + c.id, "Delete case", "Trash2", "danger")}`,
   );
@@ -830,9 +889,440 @@ function showBill(c) {
     ),
   );
 }
+const lifeGrid = (which = skills.map((v) => v[0])) =>
+  `<div class="grid">${which
+    .map((key, i) => {
+      const [, title, k] = skills.find((v) => v[0] === key);
+      return tile("life:" + key, title, k, ["", "blue", "purple"][i % 3]);
+    })
+    .join("")}</div>`;
+const records = () => (data.records ??= []);
+const backLife = (x) =>
+  btn(
+    "life:" + x,
+    "Back to " + skills.find((s) => s[0] === x)[1],
+    "",
+    "secondary",
+  );
+const specs = {
+  schools: [
+    [
+      "Child",
+      "School",
+      "Fee quote",
+      "Bursary or scholarship",
+      "Application status",
+    ],
+    ["Apply", "Funding deadline", "Accept offer", "Appeal"],
+  ],
+  study: [
+    ["Student", "Course", "Funding body", "Application status"],
+    ["Apply", "Finance deadline", "Reply", "Appeal"],
+  ],
+  nursery: [
+    ["Child", "Provider", "Fee quote", "Hours or scheme", "Application status"],
+    ["Apply", "Start", "Reconfirm", "Payment"],
+  ],
+  leave: [
+    ["Parent", "Employer", "Type of leave", "Pay confirmed"],
+    ["Notify", "Leave starts", "Return"],
+  ],
+  health: [
+    ["Household member", "Practice or pharmacy", "Certificate or appointment"],
+    ["Reorder", "Review", "Appointment", "Exemption ends"],
+  ],
+  move: [
+    ["Provider", "Change requested", "Reference", "Reported status"],
+    ["Send by", "Check receipt", "Redirect ends"],
+  ],
+  credit: [
+    [
+      "Agency",
+      "Score / maximum, e.g. 600/900",
+      "Report date",
+      "Account alias",
+      "Issue",
+      "Reported status",
+      "Member alias for comparison",
+    ],
+    ["Dispute sent", "Follow up", "Review again"],
+  ],
+  garage: [
+    ["Registration", "Make and model", "Mileage", "Keeper"],
+    ["MOT", "Vehicle tax", "Service", "Licence"],
+  ],
+  cover: [
+    [
+      "Insurer",
+      "Policy reference",
+      "Premium and frequency",
+      "Excess",
+      "Who is covered",
+    ],
+    ["Renewal", "Cancel by", "Claim deadline"],
+  ],
+  tax: [
+    [
+      "Tax year",
+      "Income records",
+      "Allowable costs",
+      "Payments already made",
+      "Receipt reference",
+    ],
+    ["File by", "Pay by", "Review"],
+  ],
+  housing: [
+    ["Council or charity", "Contact or reference"],
+    ["Call back", "Notice date"],
+  ],
+  familylaw: [
+    ["Court or adviser", "Case reference"],
+    ["Hearing", "Reply by"],
+  ],
+  rights: [
+    ["Organisation", "Case reference"],
+    ["Reply by", "Follow up"],
+  ],
+  legacy: [
+    [
+      "Executor or adviser",
+      "Where the will is held",
+      "Assets and values",
+      "Debts and costs",
+      "Gifts and beneficiaries",
+    ],
+    ["Tax check", "Review"],
+  ],
+};
+const tip = {
+  housing:
+    "In immediate danger in the UK? Call 999. If someone checks your device, use a safer phone. You can read this without saving a case.",
+  familylaw:
+    "If you feel unsafe, get confidential advice before contacting your partner. Plan for a safe home, money, children and pets.",
+  legacy:
+    "A note here is not a valid will. Check the law where the estate is handled. Ask a solicitor about overseas assets or family disputes.",
+  tax: "Personal filing dates and business accounts can differ. Check the tax year on your letter.",
+};
+function dictionary(q = "") {
+  const hits = Object.entries(terms).filter((v) =>
+    v.join(" ").toLowerCase().includes(q.toLowerCase()),
+  );
+  modal(
+    "Dictionary",
+    form(
+      "define",
+      field("word", "Search plain English", q, "search"),
+      "Look up",
+    ) +
+      (hits.map(([t, d]) => row("word:" + t, t, d, "BookOpen")).join("") ||
+        "<p>No match. Try one word or clear the search.</p>"),
+  );
+}
+function translator(text = "") {
+  const opts = Object.keys(languages);
+  modal(
+    "Translate",
+    form(
+      "translate",
+      select("from", "From", opts, "English") +
+        select("to", "To", opts, "Cymraeg") +
+        `<label>Text<textarea name="source" maxlength="1800" required dir="auto">${safe(text)}</textarea></label>` +
+        (native && !data.offline
+          ? check(
+              "download",
+              "Allow a language model download if needed",
+              false,
+            )
+          : ""),
+      "Translate",
+    ) +
+      `<div aria-live="polite" id="translation" dir="auto"></div><p>Ask an interpreter to check important decisions. Free text needs a supported local model. These five phrases work offline in English, Welsh, Polish, French, Dutch, Spanish and Nepali.</p>` +
+      phrases
+        .map(([t], i) => row("sayLife:" + i, t, "Use this phrase", "Languages"))
+        .join(""),
+  );
+}
+async function translateLocal(o) {
+  const sourceLanguage = languages[o.from],
+    targetLanguage = languages[o.to],
+    opts = { sourceLanguage, targetLanguage },
+    text = o.source.trim();
+  if (!text || o.from === o.to)
+    throw Error("Enter text and select two different languages.");
+  const el = $("#translation");
+  let result = lookup(text, o.from, o.to),
+    label = "Phrasebook";
+  if (
+    !result &&
+    native &&
+    ![sourceLanguage, targetLanguage].some((v) => ["cy", "ne"].includes(v))
+  ) {
+    const { Translation } = await import("@capacitor-mlkit/translation");
+    const cached = (await Translation.getDownloadedModels()).languages;
+    if (
+      [sourceLanguage, targetLanguage].every(
+        (v) => v === "en" || cached.includes(v),
+      ) ||
+      (!data.offline && o.download)
+    ) {
+      el.textContent = "Preparing local translation…";
+      result = (await Translation.translate({ ...opts, text })).text;
+      label = "Translated by Google • Machine translation may contain errors.";
+    }
+  } else if (
+    !result &&
+    globalThis.Translator &&
+    (await Translator.availability(opts)) === "available"
+  ) {
+    const model = await Translator.create(opts);
+    try {
+      result = await model.translate(text);
+      label = "Browser translation";
+    } finally {
+      model.destroy();
+    }
+  }
+  el.textContent = result
+    ? result + " — " + label
+    : "No local model for this pair. Choose a phrase and one of its seven languages.";
+}
+function familyActions(x) {
+  if (x === "move")
+    return (
+      "<p>Use your usual bank app or the number on your card. Keep account numbers, passwords and codes out of notes and drafts. Update recovery details before losing access to an old phone.</p>" +
+      go("batch", "Plan updates", "CheckCheck")
+    );
+  if (x === "credit")
+    return (
+      scoreChanges(
+        records().filter(
+          (t) => t.region === data.region && t.type === "credit",
+        ),
+      )
+        .map((t) =>
+          card(
+            `<h3>${safe(t.person)} · ${safe(t.agency)}</h3><p>${t.score}/${t.scale} · ${t.delta > 0 ? "+" : ""}${t.delta} points</p><small>${safe(t.previous)} to ${safe(t.date)} · self-reported</small>`,
+          ),
+        )
+        .join("") +
+      "<p>Save two reports with the same member alias, agency and scale to compare dates. Manual snapshots only. Contact your bank immediately through a trusted channel about unknown activity. Use aliases here. Open a saved report to draft a dispute.</p>"
+    );
+  if (!["schools", "nursery", "study", "leave", "health"].includes(x))
+    return "";
+  return (
+    (["schools", "nursery"].includes(x)
+      ? row(
+          "fees",
+          "Compare two quotes",
+          "Include meals, transport, deposits and optional extras",
+          "Receipt",
+        )
+      : "") +
+    household()
+      .people.filter((p) => p.young || ["study", "leave", "health"].includes(x))
+      .map((p) =>
+        row(
+          "prep:" + x + ":" + p.id,
+          p.label + " · " + p.age,
+          "Prepare a personal checklist",
+          "ClipboardList",
+        ),
+      )
+      .join("") +
+    btn("family", "Household members", "UsersRound", "secondary")
+  );
+}
+function life(x) {
+  const title = skills.find((v) => v[0] === x)?.[1],
+    uk = ukFor(data.region);
+  if (!title) return;
+  if (x === "terms") return dictionary();
+  if (x === "translate") return translator();
+  if (x === "security")
+    return modal(
+      title,
+      persistent()
+        ? `<p>Encrypted local storage · 3 minute idle lock · Separate key ${needsFactor() ? "on" : "off"} · Device check ${native ? (data.bio ? "on" : "off") : "mobile only"}</p>` +
+            go("rotate", "Change passphrase", "Fingerprint") +
+            btn("double", "Generate a separate key", "", "secondary") +
+            btn("settings", "Device settings", "", "secondary") +
+            btn("lock", "Lock now", "", "secondary")
+        : go("setup", "Protect this workspace", "Shield"),
+    );
+  if (x === "proof")
+    return modal(
+      title,
+      "<p>Broadband requires two matching signed receipts. No provider is connected in this build. Manual figures remain unverified.</p>" +
+        data.cases
+          .filter((c) => c.n === 0)
+          .map(caseRow)
+          .join("") +
+        go("cases", "Applications"),
+    );
+  const items = records().filter(
+    (r) => r.type === x && r.region === data.region,
+  );
+  const links = listGuides(x, data.region)
+    .map(([k, g]) =>
+      row(
+        "info:" + k,
+        g.title,
+        g.phone || g.blurb,
+        g.phone ? "Phone" : "ExternalLink",
+      ),
+    )
+    .join("");
+  const urgent = x === "housing" && uk;
+  const tools =
+    familyActions(x) +
+    (x === "tax" && uk
+      ? row(
+          "dates",
+          "Self Assessment · 2025–26",
+          "Review filing and payment dates",
+          "CalendarDays",
+        ) +
+        row(
+          "calc",
+          "Estimate · 2026–27",
+          "Sole trader • Income Tax and Class 4",
+          "Receipt",
+        )
+      : "");
+  modal(
+    title,
+    `<small>${regions[data.region]} · ${persistent() ? "Saved locally" : "Temporary session • use sample data"}</small><p>${uk ? tip[x] || "Check dates and rules with the source." : "Local organiser only. UK guidance is hidden."}</p>` +
+      (urgent
+        ? card(
+            "<h3>What to say</h3><p>I have nowhere safe to sleep tonight. Can you help me find somewhere safe? Please tell me what happens next.</p><small>Explain if children are with you, anyone needs care or it is unsafe to go home. Ask for an interpreter if needed.</small>" +
+              btn("sayLife:0", "Translate a request", "Languages", "secondary"),
+          ) + links
+        : "") +
+      tools +
+      section("My records") +
+      items
+        .map((r) =>
+          row(
+            "editLife:" + x + ":" + r.id,
+            r.title,
+            r.dates
+              .filter((d) => d[1])
+              .sort((a, b) => a[1].localeCompare(b[1]))
+              .map((d) => d.join(" · "))
+              .join(" / ") || "Edit details",
+            "Pencil",
+          ),
+        )
+        .join("") +
+      go("editLife:" + x, "Add record", "Plus") +
+      btn("review", "Review reminders", "CalendarDays", "secondary") +
+      (!urgent && links ? section("Guidance") + links : "") +
+      (["familylaw", "legacy", "housing"].includes(x)
+        ? btn("life:rights", "Legal help", "Scale", "secondary")
+        : "") +
+      btn("profile", "Change region", "", "secondary"),
+  );
+}
+function editLife(x, y, extra = []) {
+  const r = records().find((v) => v.id === y),
+    [fields, dates] = specs[x];
+  const list = r?.dates || [...extra, ...dates.map((d) => [d, ""])];
+  modal(
+    r ? "Edit record" : "New record",
+    form(
+      "lifeForm",
+      `<input type="hidden" name="type" value="${x}"><input type="hidden" name="uid" value="${y || ""}">` +
+        field(
+          "title",
+          "Record name",
+          r?.title ?? (extra.length ? "Self Assessment 2025–26" : ""),
+          "text",
+          'required maxlength="70"',
+        ) +
+        (x === "cover"
+          ? select("policy", "Cover", policyTypes, r?.policy)
+          : "") +
+        fields
+          .map((t, i) =>
+            field(
+              "v" + i,
+              t,
+              r?.values[i] || "",
+              x === "credit" && i === 2 ? "date" : "text",
+              'maxlength="160"',
+            ),
+          )
+          .join("") +
+        `<label>Notes<textarea name="note" maxlength="2000">${safe(r?.note || "")}</textarea></label>` +
+        list
+          .map(
+            ([t, d], i) =>
+              field("d" + i, t, d, "date") +
+              `<input type="hidden" name="label" value="${safe(t)}">`,
+          )
+          .join("") +
+        field(
+          "lead",
+          "Days before each date",
+          r?.lead ?? 7,
+          "number",
+          'min="0" max="365" required',
+        ) +
+        "<p>New dates go to Approvals. Changing a date removes its old linked reminder. Past dates stay on file.</p>",
+      "Save record",
+    ) +
+      (r && ["credit", "move"].includes(x)
+        ? btn(
+            "requestText:" + r.id,
+            "Prepare draft from saved details",
+            "Pencil",
+            "secondary",
+          )
+        : "") +
+      (r ? btn("dropLife:" + r.id, "Delete record", "Trash2", "danger") : "") +
+      backLife(x),
+  );
+}
+async function saveRecord(o, v) {
+  let r = {
+    type: o.type,
+    region: data.region,
+    id: o.uid || id(),
+    title: o.title.trim(),
+    policy: o.policy,
+    note: o.note,
+    lead: +o.lead,
+    values: specs[o.type][0].map((_, i) => o["v" + i]),
+    dates: v.getAll("label").map((t, i) => [t, o["d" + i]]),
+  };
+  if (!r.title) throw Error("Give this record a name.");
+  for (const [, d] of r.dates) if (d) dateAt(d);
+  const old = records().find((t) => t.id === r.id);
+  const keep = (t) =>
+    t.owner !== r.id ||
+    t.done ||
+    (old?.lead === r.lead &&
+      old.title === r.title &&
+      r.dates.some(([l, d]) => t.ref === [r.id, l, d].join("|")));
+  data.pending = (data.pending || []).filter(keep);
+  data.tasks = data.tasks.filter(keep);
+  data.records = [r, ...records().filter((t) => t.id !== r.id)];
+  const proposals = queueFor([r], data.tasks, data.pending);
+  data.pending.push(...proposals.map((p) => ({ ...p, id: id() })));
+  await commit("Record updated", null, true);
+  return proposals.length ? action("review") : life(o.type);
+}
+
 async function askChief(q) {
   q = q.trim();
   if (!q) return action("voice");
+  const plan = chief(q);
+  if (plan.includes("housing")) return life("housing");
+  if (plan[0] === "terms" && /^define /i.test(q)) return dictionary(q.slice(7));
+  if (plan[0] === "translate" && /^translate /i.test(q))
+    return translator(q.slice(10));
+  if (plan.length > 1) return modal("Choose where to start", lifeGrid(plan));
+  if (plan.length) return life(plan[0]);
   if (/approval/i.test(q)) return action("review");
   if (/read deadlines|import renewals/i.test(q)) return action("import");
   if (/weather/i.test(q)) return action("weather");
@@ -1119,6 +1609,229 @@ async function action(code) {
     return;
   }
   switch (a) {
+    case "batch":
+      return modal(
+        "Plan updates",
+        form(
+          "batch",
+          section("What changed?") +
+            changes.map((t) => check("changed", t, false, t)).join("") +
+            section("Who needs to know?") +
+            senders.map((t) => check("senders", t, false, t)).join("") +
+            field("due", "Follow up on", "", "date", "required") +
+            "<p>Creates local drafts only. Your bank must confirm any payment change.</p>",
+          "Prepare updates",
+        ),
+      );
+    case "requestText":
+      return modal(
+        "Review draft",
+        `<label>Fill in missing facts before use<textarea rows="9" id="words">${safe(makeDraft(records().find((r) => r.id === x)))}</textarea></label><p>Use a secure provider portal. Copying places text on the clipboard. Nothing is sent.</p>` +
+          btn("copywords", "Copy draft", "Copy", "secondary"),
+      );
+    case "prep": {
+      const p = household().people.find((t) => t.id === y);
+      editLife(x);
+      const el = $("#lifeForm").elements;
+      el.title.value = p.label + " · " + skills.find((t) => t[0] === x)[1];
+      el.v0.value = p.label;
+      el.note.value = {
+        schools:
+          "Check catchment and admissions policy. Gather address proof, age evidence and any supporting documents. Record offer and appeal dates.",
+        nursery:
+          "Confirm funded hours, paid hours, meals, closure days and eligibility dates. Keep invoices. Check if support can be combined.",
+        study:
+          "Check residency, course offer, funding route, household evidence and adjustments. Record submission references.",
+        leave:
+          "Check employment requirements, expected date, notice and proof. Request written pay and leave dates.",
+        health:
+          "Check current exemption evidence. Confirm NHS costs and booking with the practice.",
+      }[x];
+      return;
+    }
+    case "fees":
+      return modal(
+        "Compare annual fees",
+        form(
+          "fees",
+          [0, 1]
+            .map(
+              (i) =>
+                section("Quote " + (i + 1)) +
+                [
+                  "Charged weeks or terms",
+                  "Price per week or term",
+                  "Annual extras",
+                  "Confirmed annual support",
+                ]
+                  .map((t, j) =>
+                    field(
+                      "f" + i + j,
+                      t,
+                      j > 1 ? 0 : "",
+                      "number",
+                      'required min="0" step="' + (j ? ".01" : "1") + '"',
+                    ),
+                  )
+                  .join(""),
+            )
+            .join(""),
+          "Compare",
+        ) + '<div id="prices" role="status"></div>',
+      );
+    case "life":
+      return life(x);
+    case "editLife":
+      return editLife(x, y);
+    case "dropLife":
+      return modal(
+        "Delete record?",
+        "<p>Open linked reminders will also be removed. Completed plan items stay.</p>" +
+          go("eraseLife:" + x, "Delete permanently"),
+      );
+    case "eraseLife": {
+      const record = records().find((t) => t.id === x);
+      data.records = records().filter((t) => t.id !== x);
+      data.tasks = data.tasks.filter((t) => t.owner !== x || t.done);
+      data.pending = (data.pending || []).filter((t) => t.owner !== x);
+      await commit("Record deleted", null, true);
+      return life(record.type);
+    }
+    case "dates":
+      return modal(
+        "2025–26 • Self Assessment",
+        "<p>Standard dates only. Select applicable dates after checking your HMRC account. Check missed dates now.</p>" +
+          form(
+            "chooseDates",
+            milestones
+              .map(([d, t], i) => check("dates", d + " · " + t, false, i))
+              .join(""),
+            "Prepare record",
+          ) +
+          backLife("tax"),
+      );
+    case "calc":
+      return modal(
+        "2026–27 • " + regions[data.region],
+        "<p>Estimate only. Enter annual taxable trading profit before your personal allowance. Assumes standard allowance, Class 4 due and no other income, pension adjustments, loans, reliefs or advance payments.</p>" +
+          form(
+            "estimate",
+            field(
+              "profit",
+              "Profit in whole pounds",
+              "",
+              "number",
+              'required min="0" max="100000"',
+            ),
+            "Estimate",
+          ) +
+          '<div role="status" id="figures"></div>' +
+          backLife("tax"),
+      );
+    case "word":
+      return translator(x + " — " + terms[x]);
+    case "sayLife":
+      return translator(phrases[x][0]);
+    case "translateGuide":
+      return translator(guides[x].blurb);
+    case "info": {
+      const g = guides[x];
+      if (!g.area.includes(String(data.region))) return;
+      return modal(
+        g.title,
+        `<p>${safe(g.blurb)}</p>` +
+          (g.phone
+            ? `<p>${g.phone} · Your number may be visible. Calls may appear in phone history.</p>` +
+              go("ring:" + x, "Open phone app", "Phone")
+            : "") +
+          `<p>${new URL(g.url).host}</p>` +
+          (data.offline
+            ? btn("settings", "External links off · Settings", "", "secondary")
+            : go("visitLife:" + x, "Go to source", "ExternalLink")) +
+          btn("translateGuide:" + x, "Translate", "Languages", "secondary") +
+          btn("draftLife:" + x, "Prepare an enquiry", "Pencil", "secondary") +
+          backLife(g.section),
+      );
+    }
+    case "draftLife":
+      return modal(
+        "Enquiry draft",
+        `<p>Edit this before using it. Nothing has been sent.</p><label>Message<textarea id="words" rows="8">Hello, I need help with ${safe(guides[x].title)}. Please tell me which form I need, what evidence to give and when to apply. Can you confirm my next steps in writing?</textarea></label>` +
+          btn("copywords", "Copy message", "Copy", "secondary") +
+          btn("info:" + x, "Back", "", "secondary"),
+      );
+    case "ring":
+      if (guides[x]?.phone)
+        location.href = "tel:" + guides[x].phone.replace(/\s/g, "");
+      return;
+    case "visitLife": {
+      if (data.offline) return;
+      const url = guides[x].url;
+      if (native) await Browser.open({ url });
+      else window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    case "rotate":
+    case "double": {
+      const secret = a === "double" ? newFactor() : "";
+      const pwd = (name, t) =>
+        field(name, t, "", "password", 'required autocomplete="off"');
+      return modal(
+        "Protect your workspace",
+        form(
+          "rotate",
+          pwd("current", "Current passphrase") +
+            (needsFactor() ? pwd("oldkey", "Current separate key") : "") +
+            pwd("next", "New passphrase · 12+ characters") +
+            pwd("confirm", "Repeat new passphrase") +
+            (secret
+              ? `<p>Store this key separately. You need both secrets every time. Losing either locks you out permanently.</p><code style="display:block;overflow-wrap:anywhere;user-select:all" id="newSecret">${secret}</code>` +
+                pwd("secret", "Re-enter the saved key")
+              : ""),
+          "Update encryption",
+        ),
+      );
+    }
+    case "receipts": {
+      if (c?.n !== 0) return;
+      if (c.verified)
+        return modal(
+          "Verified bill",
+          `<p>${safe(c.verified.issuer)} · ${safe(c.verified.period)} · £${money(c.verified.pence)} · checked ${stamp(c.verified.checked * 1000)}</p>`,
+        );
+      if (!c.request) {
+        c.request = {
+          record: c.id,
+          scheme: "uk-broadband-v1",
+          ref: id(),
+          created: Math.floor(Date.now() / 1000),
+        };
+        await save(data);
+      }
+      return modal(
+        "Provider evidence",
+        `<p>No enrolled provider yet. Only two signed receipts from the same trusted issuer can confirm a month. Do not enter account details.</p><label>Local request<textarea readonly>${safe(JSON.stringify(c.request))}</textarea></label>` +
+          form(
+            "proofPair",
+            `<input type="hidden" name="id" value="${c.id}">` +
+              field(
+                "approval",
+                "Signed approval",
+                "",
+                "text",
+                'required maxlength="18000"',
+              ) +
+              field(
+                "applied",
+                "Signed full-month bill",
+                "",
+                "text",
+                'required maxlength="18000"',
+              ),
+            "Verify locally",
+          ),
+      );
+    }
     case "close":
       return close();
     case "focus":
@@ -1511,6 +2224,9 @@ async function action(code) {
           card(
             `<h2>${data.cases.filter((c) => c.bill?.same).length}</h2>Self-reported bill matches`,
           ) +
+          card(
+            `<h2>${data.cases.filter((c) => c.verified).length}</h2>Provider-verified bills`,
+          ) +
           row("runs", "Recent changes", "Up to 100 events", "History"),
       );
     case "runs":
@@ -1564,9 +2280,116 @@ async function handle(formEl) {
   const v = new FormData(formEl),
     o = Object.fromEntries(v);
   switch (formEl.getAttribute("id")) {
+    case "fees": {
+      const totals = [0, 1].map((i) =>
+        cost(
+          ...[0, 1, 2, 3].map((j) =>
+            Math.round(+o["f" + i + j] * (j ? 100 : 1)),
+          ),
+        ),
+      );
+      $("#prices").textContent =
+        totals
+          .map((m, i) => "Quote " + (i + 1) + " · " + money(m))
+          .join(" / ") +
+        " · Annual difference " +
+        money(Math.abs(totals[0] - totals[1])) +
+        " " +
+        packs[data.region].currency;
+      return;
+    }
+    case "batch": {
+      const list = v.getAll("senders"),
+        fields = v.getAll("changed").join(", ");
+      if (!fields || !list.length)
+        throw Error("Choose changes and recipients.");
+      if (dateAt(o.due, 23) <= new Date())
+        throw Error("Choose a future follow-up.");
+      const batch = list
+        .map((name) => ({
+          id: id(),
+          type: "move",
+          region: data.region,
+          title: name + " · " + fields,
+          lead: 0,
+          values: [name, fields, "", "Prepared"],
+          dates: [
+            ["Send by", ""],
+            ["Check receipt", o.due],
+            ["Redirect ends", ""],
+          ],
+          note: "Use the official service. Keep the receipt and check the change.",
+        }))
+        .filter(
+          (t) =>
+            !records().some(
+              (r) =>
+                r.region === t.region &&
+                r.type === "move" &&
+                r.title === t.title &&
+                r.dates[1][1] === o.due,
+            ),
+        );
+      if (!batch.length) throw Error("Already prepared for this date.");
+      data.pending ??= [];
+      data.pending.push(
+        ...queueFor(batch, data.tasks, data.pending).map((p) => ({
+          ...p,
+          id: id(),
+        })),
+      );
+      data.records = [...batch, ...records()];
+      await commit("Updates prepared", null);
+      return life("move");
+    }
+    case "lifeForm":
+      return saveRecord(o, v);
+    case "define":
+      return dictionary(o.word.trim());
+    case "translate":
+      return translateLocal(o);
+    case "chooseDates": {
+      const items = v
+        .getAll("dates")
+        .map((i) => [milestones[i][1], milestones[i][0]]);
+      if (!items.length) throw Error("Select at least one date.");
+      return editLife("tax", null, items);
+    }
+    case "estimate": {
+      const m = estimate(+o.profit, data.region);
+      $("#figures").innerHTML = card(
+        `<p>Income Tax £${money(m.tax)}<br>Class 4 £${money(m.ni)}</p><h3>Total £${money(m.total)}</h3><p>Monthly reserve £${money(m.monthly)}</p>`,
+      );
+      return;
+    }
+    case "rotate": {
+      if (o.next !== o.confirm) throw Error("Passphrases must match");
+      if ($("#newSecret") && $("#newSecret").textContent !== o.secret)
+        throw Error("Key does not match");
+      await rotate(
+        data,
+        o.current,
+        o.oldkey,
+        o.next,
+        o.secret || o.oldkey || "",
+      );
+      return location.reload();
+    }
+    case "proofPair": {
+      const c = data.cases.find((t) => t.id === o.id);
+      const result = await verifyPair(
+        c.request,
+        o.approval,
+        o.applied,
+        data.used,
+      );
+      c.verified = { ...result, approval: o.approval, bill: o.applied };
+      (data.used ??= []).push(...result.ids);
+      return commit("Verified broadband bill", "Provider signatures checked");
+    }
     case "login":
       try {
-        data = await unlock(o.pass);
+        data = await unlock(o.pass, o.key);
       } catch {
         throw Error(
           "Unable to unlock. Check your passphrase and device authentication.",
@@ -1689,7 +2512,7 @@ async function handle(formEl) {
         };
       let i = data.tasks.findIndex((t) => t.id === item.id);
       if (i === -1) data.tasks.push(item);
-      else data.tasks[i] = item;
+      else data.tasks[i] = { ...data.tasks[i], ...item };
       period = "All";
       page = "plan";
       return commit(
@@ -1881,6 +2704,17 @@ document.addEventListener("input", (e) => {
 });
 for (let name of ["pointerdown", "keydown", "input"])
   document.addEventListener(name, () => (lastActive = Date.now()));
+document.addEventListener("visibilitychange", () => {
+  if (
+    !document.hidden &&
+    persistent() &&
+    !locked &&
+    Date.now() - lastActive >= 180000
+  ) {
+    locked = true;
+    location.reload();
+  }
+});
 setInterval(() => {
   if (!locked && persistent() && !busy && Date.now() - lastActive > 180000) {
     locked = true;
@@ -1903,7 +2737,7 @@ setInterval(() => {
 async function boot() {
   try {
     if (await read()) {
-      main.innerHTML = `<div class="page">${section("Unlock Equora") + form("login", field("pass", "Local passphrase", "", "password", 'required autocomplete="current-password"'), "Unlock")}</div>`;
+      main.innerHTML = `<div class="page">${section("Unlock Equora") + form("login", field("pass", "Local passphrase", "", "password", 'required autocomplete="current-password"') + (needsFactor() ? field("key", "Separate key", "", "password", 'required autocomplete="off"') : ""), "Unlock")}</div>`;
       return;
     }
     locked = false;
