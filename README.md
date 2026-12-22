@@ -1,0 +1,80 @@
+# Equora · 0.1
+
+A local-first development build for exploring support services, tracking applications and planning follow-ups. The UI runs in a Capacitor 7 WebView. Native code bridges the camera/file chooser, optional speech, photo text extraction and device services. This is an independent product, with no government affiliation.
+
+**Test data only.** Do not put real identity, immigration, tax, health or financial information into this preview. No agency has reviewed the app. It cannot verify eligibility, issue official share codes, submit claims, book care or confirm transactions.
+
+## Try the outcome walkthrough
+
+1. Open Equora.html in a modern desktop browser or build the app below. Start in a disposable session. Use Settings → Enable encrypted local saving for persistence. Losing the passphrase or clearing storage loses the workspace.
+2. Choose Individual, England and Universal Credit using the profile button. Multiple roles may be selected together. Select Broadband social tariffs and Track locally.
+3. Review the checklist. A draft enquiry can be edited as a note. Choose your reported status and add a follow-up. No messages are sent.
+4. Compare monthly bill. Try 38 for the previous amount, 20 for the offer and paste “Total due £20.00”. Annualised difference is £216. Change the last value to £24 to trigger a mismatch. This checks arithmetic only. It never independently confirms delivery.
+5. In Tools → Read deadlines, paste “Gym renews 2027-06-14” and “File by 2027-07-01” on separate lines. Review and approve individually. Dates use local time. Renewals recur only after a repeat interval is set and the item is marked complete. The quarterly filters refer to this calendar year.
+6. Ask “Remind me tomorrow at 9 am to check the bill” and review the exact time. Other commands include “larger text”, “dark mode” and “find parking”. Use the actual date selector for complex requests. The assistant is an English command router with structured screens. No general-purpose model runs on the phone.
+7. Save a sample picture in Vault, view its QR and import a screenshot in Check QR. A file fingerprint confirms matching bytes only. The QR is not a signature or identity credential.
+
+## Build from a clean checkout
+
+The workstation check is optional and does not install anything. Read workstation/check.sh before running it. It lists command paths and project directories and makes loopback GET requests. It never starts Jarvis or pulls models.
+
+    sh workstation/check.sh
+
+After checking the environment, use Node 22 or 24 and npm in the project directory. npm ci installs project dependencies and recreates node_modules. Do not run this in the Jarvis directory.
+
+    npm ci
+    npm test
+    npm run build
+    npm run dev
+
+Open the Vite loopback URL printed in the terminal. For native builds use the committed native projects, not cap add. Run npm run sync after changing web code. This also prepares native dependencies and copies the single-file bundle to both projects.
+
+- iOS requires a Mac, Xcode and CocoaPods. Use npx cap open ios. Select your development team, check the bundle identifier and test on a physical device. Run pod install in ios/App if needed.
+- Android uses JDK 21, Android Studio, Android SDK 35 and the included Gradle wrapper. Use npx cap open android or run ./gradlew assembleDebug in android. SDK and Maven downloads may be needed. No signing material is included.
+- Optional UI suite requires Python Playwright and Chromium. Run python test_ui.py after building. BROWSER_PATH can select an existing Chromium executable. The suite writes sample PNG files in the working directory.
+
+## Privacy and integration boundaries
+
+- Default operation is in memory. Saved data is one authenticated AES-GCM ciphertext with a random salt and passphrase-based PBKDF2 key, stored using SQLite on mobile and localStorage in the browser. No cloud recovery or sync. Browser storage and file URL persistence vary. Avoid concurrent windows. Document limits are 2 MB each, 2.8 MB combined. Browser extensions, OS backups, snapshots, exported files and clipboard/keyboard behaviour require separate scrutiny. The offline switch guards the app's own network actions, not the device.
+- Optional native device authentication follows passphrase entry. It can allow device credentials. There is no SMS or email 2FA. The current biometric check is an application gate, not hardware binding of the encryption key. Only sample data is appropriate before an independent review. Lock manually when leaving the app. The idle timer is best effort.
+- Android on-device speech requires API 31+ and an available English recognition service. iOS requires local English speech support. The browser checks for offline recognition and otherwise offers text. Image reading uses Apple Vision or bundled Latin ML Kit. No PDF OCR. Confirm all dates, extracted text and monetary values.
+- Reminders use the next 50 scheduled open items on mobile after permission. No guarantee of background execution. The browser must stay open. Calendar export creates an unencrypted .ics copy of selected next occurrences. No live calendar account link or automated discovery of past sign-ups. Never rely on this build as your sole medical or deadline reminder.
+- 67 curated entries cover selected public services and directories. Suggestions use a static region, role and keyword catalogue. No authority-by-authority completeness claim. Verify source and current rules before acting. Editing location filters discovery without deleting tracked cases.
+- External links, UK search, postcode lookup, currency feeds and weather require opting into connections. Public lookups transmit explicit terms, postcode, currency pair or city/coordinates to their named service, plus ordinary network metadata. No automatic uploads of the profile or vault. Network providers, CORS and terms may change. Review licensing before commercial use. No cost or provider accounts in this preview.
+- Thirty languages cover the main navigation, home greeting and quick actions only. Full localisation, screen-reader audit, high zoom and right-to-left layout tests are pending.
+
+## Workstation sidecars
+
+These utilities have no automatic connection to the app or an existing Jarvis installation.
+
+- swift workstation/vitals.swift emits one JSON sample on macOS. Add --watch for continuous output. CPU usage, memory statistics, disk, uptime and process data are local. GPU utilisation is omitted if the driver does not expose it.
+- python3 workstation/brain.py init creates a separate private Git notebook at ~/Equora-private/workspace/business-brain. Requires configured Git author and Python 3.11 with SQLite FTS5. Use --root with each command to select a different new, private folder. This optional notebook is plaintext. Git history retains older content. Never add personal documents or commit this directory to the app repo.
+- Examples below create and query a fictitious note. Use promote only after inspecting the Markdown. Canon is an operator-approved status, not a cryptographic signature.
+
+    echo 'Ask about [[renewal]]' | python3 workstation/brain.py draft sample --kind project
+    python3 workstation/brain.py find renewal
+    python3 workstation/brain.py report
+    python3 workstation/brain.py timeline
+    python3 workstation/brain.py promote sample --approve
+
+The optional models command checks Ollama on loopback port 11434. The refine command reads stdin, requires --approve and writes a draft. Confirm independently that your daemon and selected model operate offline before use. No model download or configuration change is made. No phone-to-Mac tunnel is configured.
+
+## Verification and next engineering work
+
+Linux testing covered the Vite build, Capacitor project synchronisation, 12 Node tests and a Chromium regression at 390px, 360px and 1280px. Tests include case tracking, agreement and mismatch, scheduling, vault encryption reload, incorrect password, QR round trip, approval, offline block and mocked search filtering. Live HTTP responses were sampled for GOV.UK and Postcodes.io separately. The notebook initialisation, draft, promotion, retrieval and broken-link report ran against temporary data.
+
+Native compilation, signing, notifications, biometrics, device OCR, speech, Mac telemetry, Ollama and live rate/weather UI are unverified. Test on hardware before distribution. Browser testing does not replace mobile tests.
+
+Next milestones:
+1. Validate both native builds on physical devices. Audit privacy, backup exclusion, screen previews, key protection, permissions and recovery. Add explicit deletion and export controls for all records.
+2. Pilot with one consenting broadband provider. Connect a verified account, record scoped authorisation and require provider receipt and matching bill period before reporting a realised saving. Build negative tests for duplicates, partial periods, credits and stale offers.
+3. Version the source catalogue with per-scheme review dates, supported territories, revocation rules and provider-specific eligibility tests. Enable direct applications and bookings only with authorised integrations. Add verified second-factor enrolment, token revocation and rate limiting before remote accounts.
+4. Add end-to-end native localisation and assistive technology testing. Remaining product requests include the live Jarvis HUD, native widgets, model routing, Piper, enterprise Studios, vector retrieval and BI, recorder, market/news feeds and managed updates. There are no fabricated connections.
+
+## Data and software credits
+
+Public search documentation https://docs.publishing.service.gov.uk/repos/search-api/using-the-search-api.html
+UK postcode lookup https://postcodes.io/ · check underlying postcode licensing for each nation.
+Social tariffs https://www.ofcom.org.uk/phones-and-broadband/saving-money/social-tariffs
+Weather https://open-meteo.com/ · exchange rates https://frankfurter.dev/
+Lucide Orbit supplies the launcher glyph and Lucide provides UI icons. See branding/LUCIDE-LICENSE.txt. Other dependency licences are in their npm packages. Review GSAP and data-provider terms before shipping.

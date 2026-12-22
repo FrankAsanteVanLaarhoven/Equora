@@ -1,0 +1,1 @@
+{"appId":"app.equora.local","appName":"Equora","webDir":"dist","plugins":{"CapacitorSQLite":{"iosDatabaseLocation":"Library/NoCloud","iosIsEncryption":false,"androidIsEncryption":false}}}

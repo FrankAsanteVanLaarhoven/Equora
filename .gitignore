@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env*
+*.db*
+*.sqlite*
+*.pem
+*.p12
+*.keystore
+*.jks
+.DS_Store
+__pycache__/
+private/
+/mobile.png
+/qr.png
+/wide.png
