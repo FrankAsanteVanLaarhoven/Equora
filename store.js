@@ -1,3 +1,4 @@
+import { reminderWindow } from "./living.js";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications as Notif } from "@capacitor/local-notifications";
 import { BiometricAuth } from "@aparajita/capacitor-biometric-auth";
@@ -129,10 +130,7 @@ export async function alerts(data, ask = false) {
       .display !== "granted"
   )
     throw Error("Allow notifications in system settings");
-  let list = data.tasks
-    .filter((t) => !t.done && Date.parse(t.at) > Date.now())
-    .sort((a, b) => a.at.localeCompare(b.at))
-    .slice(0, 50);
+  const list = reminderWindow(data).slice(0, 50);
   if (list.length)
     await Notif.schedule({
       notifications: list.map((t, i) => ({

@@ -1,3 +1,25 @@
+import { CapacitorHttp } from "@capacitor/core";
+import {
+  matchOffers,
+  gymCosts,
+  dayKey,
+  atDay,
+  moveMonth,
+  shift,
+  pence,
+  occurrences,
+  dueDates,
+  totals,
+  advice,
+  financeDates,
+  fuelReport,
+  ranked,
+  feeds,
+  parseFeed,
+  runs,
+  directories,
+  reminderWindow,
+} from "./living.js";
 import { Geolocation } from "@capacitor/geolocation";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -410,17 +432,29 @@ async function commit(event, notice, refreshAlerts = false) {
   if (notice) toast(notice);
 }
 const sorted = () =>
-  [...data.tasks].sort(
-    (a, b) => Number(a.done) - Number(b.done) || a.at.localeCompare(b.at),
-  );
+  [
+    ...data.tasks,
+    ...financeDates(entries(), today6(), shift(today6(), 90)).filter(
+      (t) => !t.done,
+    ),
+  ].sort((a, b) => Number(a.done) - Number(b.done) || a.at.localeCompare(b.at));
 const taskRow = (t) =>
   row(
-    "edit:" + t.id,
+    t.source ? "entry6:" + t.source : "edit:" + t.id,
     t.title,
     (t.done ? "Done · " : Date.parse(t.at) < Date.now() ? "Overdue · " : "") +
       t.kind +
       " · " +
-      stamp(t.at),
+      stamp(t.at) +
+      [
+        t.who,
+        t.where,
+        t.helper && "Help • " + t.helper,
+        t.helpState !== "Not needed" && t.helpState,
+      ]
+        .filter(Boolean)
+        .map((v) => " · " + v)
+        .join(""),
     t.done ? "CheckCheck" : t.kind === "Note" ? "Notebook" : "Clock3",
   );
 const sourceRow = (s) =>
@@ -1389,12 +1423,937 @@ function prepLocal(x, y) {
       ". Check labour, materials, VAT, insurance, qualifications, disposal, dates, warranty and payment stages. Compare at least two quotes. Keep the invoice.";
 }
 
+const today6 = () => dayKey(new Date());
+let budgetMonth = today6().slice(0, 7),
+  focusDay = today6(),
+  feedGroup = "Groceries",
+  feedSpan = 7,
+  fetched = [];
+const currency6 = () => packs[data.region].currency;
+const fmt = (n) =>
+  new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: currency6(),
+  }).format(n / 100);
+const ledger = () => (data.living ??= []);
+const entries = () => ledger().filter((r) => r.currency === currency6());
+const moneyTabs = {
+  cash: ["Monthly budget", "Wallet"],
+  sub: ["Subscriptions", "CalendarDays"],
+  offer: ["Deals & outings", "ShoppingBag"],
+  fuel: ["Fuel log", "CarFront"],
+  support: ["Support network", "UsersRound"],
+  diary: ["Family calendar", "CalendarHeart"],
+};
+function livingGrid() {
+  return (
+    '<div class="grid">' +
+    Object.entries(moneyTabs)
+      .map(([k, [t, ic]], i) =>
+        tile("living:" + k, t, ic, ["", "blue", "purple"][i % 3]),
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function monthBar(month, k) {
+  return `<div class="space month6">${btn("month6:" + k + ":-1", "‹", "", "circle", "Previous month")}<b>${atDay(month + "-01").toLocaleString("en-GB", { month: "long", year: "numeric" })}</b>${btn("month6:" + k + ":1", "›", "", "circle", "Next month")}</div>`;
+}
+function datesFor(lo, hi) {
+  return [
+    ...data.tasks.flatMap((t) => occurrences(t, lo, hi)),
+    ...financeDates(entries(), lo, hi),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+}
+function diary6() {
+  const month = focusDay.slice(0, 7),
+    start = month + "-01",
+    end = shift(moveMonth(month, 1) + "-01", -1);
+  const all = datesFor(start, end);
+  const days = Array.from({ length: +end.slice(-2) }, (_, i) =>
+    shift(start, i),
+  );
+  const rows = all.filter((e) => local(e.at).slice(0, 10) === focusDay);
+  const first = (atDay(start).getDay() + 6) % 7;
+  const times = rows
+    .map((t) => t.at)
+    .filter((at, i, arr) => arr.indexOf(at) !== i);
+  return (
+    monthBar(month, "diary") +
+    `<div class="diary6">${["M", "T", "W", "T", "F", "S", "S"].map((c) => "<b>" + c + "</b>").join("")}${"<span></span>".repeat(first)}${days
+      .map((d, i) => {
+        const count = all.filter((t) => local(t.at).startsWith(d)).length;
+        return btn(
+          "day6:" + d,
+          i + 1 + (count ? "<i></i>" : ""),
+          "",
+          d === focusDay ? "marked6" : d === today6() ? "today6" : "",
+          d + " · " + count + " activities",
+        );
+      })
+      .join("")}</div>` +
+    section(
+      atDay(focusDay).toLocaleDateString("en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      }),
+      "day6:" + today6(),
+      "Today",
+    ) +
+    (times.length
+      ? "<p>Several entries start at the same time. Check who is available.</p>"
+      : "") +
+    (rows.map(taskRow).join("") || "<p>Nothing scheduled.</p>") +
+    '<div class="chips">' +
+    ["Birthday", "School run", "Activity", "Holiday", "Exercise", "Routine"]
+      .map((k) => btn("routine6:" + k, k, "Plus"))
+      .join("") +
+    "</div><small>Tap an occurrence to edit its series. Reminders stay in Equora. Helpers are not contacted.</small>"
+  );
+}
+function cashPanel() {
+  const items = entries(),
+    m = totals(items, budgetMonth);
+  const pct = (n) =>
+    Math.min(100, (100 * n) / Math.max(m.Income, m.Need + m.Want + m.Saved, 1));
+  return (
+    monthBar(budgetMonth, "cash") +
+    card(
+      `<small>Planned balance • ${currency6()}</small><h1 class="total6">${fmt(m.remaining)}</h1><div class="bars6"><b style="width:${pct(m.Need)}%"></b><b style="width:${pct(m.Want)}%"></b><b style="width:${pct(m.Saved)}%"></b></div>` +
+        [
+          ["Take-home income", m.Income],
+          ["Needs", m.Need],
+          ["Wants", m.Want],
+          ["Savings set aside", m.Saved],
+          ["Savings goal", m.Target],
+        ]
+          .map(
+            ([k, v]) =>
+              `<div class="space"><span>${k}</span><b>${fmt(v)}</b></div>`,
+          )
+          .join("") +
+        `<p>Includes ${fmt(m.subscriptions)} subscriptions and ${fmt(m.fuel)} fuel. Do not record these twice.</p>`,
+    ) +
+    advice(m, items, fmt, budgetMonth)
+      .map((s) => '<p class="tip6">' + safe(s) + "</p>")
+      .join("") +
+    '<div class="chips">' +
+    ["Income", "Need", "Want", "Target", "Saved"]
+      .map((k) => btn("add6:cash:" + k, k, "Plus"))
+      .join("") +
+    "</div>" +
+    "<p>Targets do not reduce the balance. Saved means money you report setting aside. Check against your actual accounts.</p>"
+  );
+}
+function fuelPanel() {
+  return (
+    fuelReport(entries())
+      .map((g) => {
+        const last = g.all.at(-1),
+          a = g.segments.at(-1),
+          prior = g.segments.at(-2);
+        return card(
+          `<h3>${safe(g.name)}</h3><p>${last.miles} miles · ${safe(last.date)} · ${fmt(last.amount / last.litres)}/L</p>` +
+            (a
+              ? `<b>${a.mpg.toFixed(1)} UK mpg · ${a.miles} miles · ${fmt(a.ppm)}/mile</b><p>Since the previous full tank • ${a.litres.toFixed(2)} L including partial fills.</p>`
+              : "<p>Log two full tanks with every partial top-up between them to measure consumption.</p>") +
+            (prior && a.mpg < prior.mpg * 0.9
+              ? "<p>Efficiency fell over 10%. Compare routes, loads and tyre pressures against your vehicle handbook.</p>"
+              : "") +
+            `<small>A ${fmt(5)}/L lower price on this fill would save ${fmt(last.litres * 5)} before extra travel.</small>`,
+        );
+      })
+      .join("") +
+    "<p>Use one consistent vehicle name. Log all fills chronologically, including partial fills. Expenses flow into Needs automatically.</p>"
+  );
+}
+function offerPanel() {
+  const sets = ranked(entries(), today6(), feedGroup);
+  return (
+    '<div class="chips">' +
+    Object.keys(feeds)
+      .map((k) => btn("group6:" + k, k, "", k === feedGroup ? "active" : ""))
+      .join("") +
+    "</div>" +
+    (ukFor(data.region)
+      ? `<div class="chips">${btn("span6:1", "Last 24 h", "", feedSpan === 1 ? "active" : "") + btn("span6:7", "Last 7 days", "", feedSpan === 7 ? "active" : "")}</div><div id="fresh6" role="status"></div>` +
+        row(
+          "watch6",
+          "Automatic deal watch",
+          data.offerWatch
+            ? "Edit saved search"
+            : "Filter recent offers on this device",
+          "Search",
+        ) +
+        row(
+          "review6:Daily",
+          "Daily deal check",
+          "Add a daily calendar reminder",
+          "Clock3",
+        ) +
+        row(
+          "review6:Weekly",
+          "Weekly deal check",
+          "Add a weekly calendar reminder",
+          "CalendarDays",
+        ) +
+        (["Gyms", "Children", "Days out"].includes(feedGroup)
+          ? row(
+              "run6",
+              "Find a local parkrun",
+              "Free outdoor activities and junior events",
+              "Search",
+            )
+          : "") +
+        (feedGroup === "Gyms"
+          ? row(
+              "gym6",
+              "Membership or day pass?",
+              "Compare joining fees and visits",
+              "Wallet",
+            )
+          : "") +
+        directories[feedGroup]
+          .map(([t, u], i) =>
+            row("link6:" + i, t, u.split("/")[0], "ExternalLink"),
+          )
+          .join("")
+      : "<p>UK feeds only. Add local offers below.</p>") +
+    section("Compare saved prices") +
+    "<p>Use the same name and unit for comparable baskets, meals or visits. Totals include fees and travel. Check eligibility, expiry and minimum spend.</p>" +
+    sets
+      .map((list) =>
+        card(
+          "<h3>" +
+            safe(list[0].title) +
+            "</h3>" +
+            list
+              .map((r, i) =>
+                row(
+                  "entry6:" + r.id,
+                  (i === 0 && list.length > 1 ? "Best unit price · " : "") +
+                    r.where,
+                  fmt(r.per) + " per " + r.unit + " · " + fmt(r.net) + " total",
+                  "ShoppingBag",
+                ),
+              )
+              .join("") +
+            (list.length > 1
+              ? "<p>Difference per " +
+                safe(list[0].unit) +
+                " • " +
+                fmt(list.at(-1).per - list[0].per) +
+                "</p>"
+              : ""),
+        ),
+      )
+      .join("")
+  );
+}
+function show6(k) {
+  const [title] = moneyTabs[k];
+  if (k === "diary") return modal(title, diary6());
+  const items = entries()
+    .filter((r) => r.type === k)
+    .sort((a, b) =>
+      (b.time || b.date || "").localeCompare(a.time || a.date || ""),
+    );
+  const body =
+    k === "cash"
+      ? cashPanel()
+      : k === "fuel"
+        ? fuelPanel()
+        : k === "sub"
+          ? "<p>Charges continue in the forecast until you record a confirmed stop date. Check contract terms and cancellation fees. This app cannot cancel for you.</p>"
+          : k === "offer"
+            ? offerPanel()
+            : "<p>Add helpers with their permission. Keep availability up to date. Existing events retain the name entered at the time.</p>";
+  modal(
+    title,
+    body +
+      (k === "cash"
+        ? ""
+        : go(
+            "add6:" + k,
+            {
+              sub: "Add subscription",
+              fuel: "Log top-up",
+              support: "Add helper",
+              offer: "Save a price",
+            }[k],
+            "Plus",
+          )) +
+      section("All records") +
+      (items
+        .map((r) => {
+          const next =
+            k === "sub"
+              ? dueDates(
+                  r,
+                  today6(),
+                  r.date > today6() ? r.date : shift(today6(), 370),
+                )[0]
+              : null;
+          const desc =
+            k === "sub"
+              ? [
+                  r.status,
+                  fmt(r.amount),
+                  r.freq,
+                  next
+                    ? "Next " + next + " · review " + shift(next, -r.lead)
+                    : "Ends " + r.end,
+                ]
+              : k === "cash"
+                ? [r.bucket, fmt(r.amount), r.freq, r.date]
+                : k === "fuel"
+                  ? [
+                      stamp(r.time),
+                      r.miles + " mi",
+                      r.litres + " L",
+                      fmt(r.amount),
+                      r.full ? "Full" : "Partial",
+                    ]
+                  : k === "offer"
+                    ? [
+                        r.where,
+                        r.group,
+                        r.date < today6() ? "Expired" : "Until " + r.date,
+                      ]
+                    : [r.role, r.availability];
+          return row("entry6:" + r.id, r.title, desc.join(" · "), "Pencil");
+        })
+        .join("") || "<p>No records yet.</p>") +
+      btn("living:diary", "Family calendar", "CalendarDays", "secondary"),
+  );
+  if (k === "offer" && ukFor(data.region)) void refresh6();
+}
+const amountField = (r, t = "Amount") =>
+  field(
+    "cost",
+    t + " · " + currency6(),
+    r.amount == null ? "" : money(r.amount),
+    "number",
+    'step=".01" min="0" max="99999999" required',
+  );
+function edit6(type, r = {}) {
+  const f = (n, t, def = "", kind = "text", attrs = 'maxlength="120"') =>
+    field(n, t, r[n] ?? def, kind, attrs);
+  const date = (n, t, d = today6()) =>
+    f(n, t, d, "date", 'min="1900-01-01" max="2200-12-31" required');
+  const basic = f(
+    "title",
+    {
+      cash: "Description",
+      sub: "Provider or service",
+      offer: "Comparable item or basket name",
+      fuel: "Vehicle name",
+      support: "Helper name",
+    }[type],
+    "",
+    "text",
+    'required maxlength="120"' + (type === "fuel" ? ' list="cars6"' : ""),
+  );
+  const freq = select(
+    "freq",
+    "Frequency",
+    type === "cash"
+      ? ["Once", "Weekly", "Monthly", "Yearly"]
+      : ["Weekly", "Monthly", "Yearly"],
+    r.freq || "Monthly",
+  );
+  let fields = "";
+  if (type === "cash")
+    fields =
+      select(
+        "bucket",
+        "Budget line",
+        ["Income", "Need", "Want", "Target", "Saved"],
+        r.bucket,
+      ) +
+      amountField(r) +
+      freq +
+      date("date", "First date", budgetMonth + "-01") +
+      f("end", "Stop before (optional)", "", "date", "") +
+      check("notify", "Add dates to calendar", r.notify);
+  if (type === "sub")
+    fields =
+      amountField(r, "Charge") +
+      freq +
+      select("bucket", "Priority", ["Want", "Need"], r.bucket) +
+      select("usage", "Usage", ["Regular", "Occasional", "Unused"], r.usage) +
+      date("date", "First charge to track") +
+      f(
+        "lead",
+        "Days to review before renewal",
+        7,
+        "number",
+        'min="0" max="365" required',
+      ) +
+      select(
+        "status",
+        "Cancellation status",
+        ["Active", "Requested", "Confirmed"],
+        r.status,
+      ) +
+      f("follow", "Follow-up date if requested", "", "date", "") +
+      f("end", "First day no longer charged if confirmed", "", "date", "") +
+      f("ref", "Confirmation reference if confirmed") +
+      "<p>Saving adds renewal and review dates to Plan. Use a reminder earlier than your notice period.</p>";
+  if (type === "fuel")
+    fields =
+      '<datalist id="cars6">' +
+      [
+        ...new Set([
+          ...records()
+            .filter((t) => t.type === "garage")
+            .map((t) => t.title),
+          ...entries()
+            .filter((t) => t.type === "fuel")
+            .map((t) => t.title),
+        ]),
+      ]
+        .map((x) => `<option value="${safe(x)}"></option>`)
+        .join("") +
+      "</datalist>" +
+      f(
+        "time",
+        "When topped up",
+        local(Date.now()),
+        "datetime-local",
+        "required",
+      ) +
+      f("where", "Station") +
+      f(
+        "miles",
+        "Odometer in miles",
+        "",
+        "number",
+        'min="0" max="9999999" required',
+      ) +
+      f(
+        "litres",
+        "Litres added",
+        "",
+        "number",
+        'min=".01" max="2000" step=".001" required',
+      ) +
+      amountField(r, "Total paid") +
+      check("full", "Filled to full", r.full);
+  if (type === "support")
+    fields =
+      f("role", "How they help") +
+      f("availability", "Usual availability") +
+      f("contact", "Contact or preferred channel");
+  if (type === "offer")
+    fields =
+      select("group", "Category", Object.keys(feeds), r.group || feedGroup) +
+      f("where", "Shop or venue", "", "text", 'required maxlength="120"') +
+      amountField(r, "Total for all units") +
+      f(
+        "qty",
+        "How many units?",
+        1,
+        "number",
+        'required min=".001" step=".001" max="100000"',
+      ) +
+      select(
+        "unit",
+        "Compare per",
+        ["basket", "kg", "litre", "item", "visit", "meal", "ticket", "month"],
+        r.unit,
+      ) +
+      f(
+        "fees",
+        "Travel and compulsory extras",
+        money(r.extra || 0),
+        "number",
+        'min="0" step=".01" required',
+      ) +
+      date("start", "Valid from") +
+      date("date", "Check or expiry date") +
+      "<p>Check terms before saving. The expiry date goes into your calendar. Enter zero for a free offer.</p>";
+  modal(
+    (r.id ? "Edit · " : "Add · ") + moneyTabs[type][0],
+    form(
+      "save6",
+      `<input type="hidden" name="uid" value="${r.id || ""}"><input type="hidden" name="type" value="${type}">` +
+        basic +
+        fields +
+        f("note", "Notes or terms"),
+      "Save",
+    ) +
+      (r.id
+        ? (type === "sub"
+            ? btn(
+                "cancel6:" + r.id,
+                "Prepare cancellation",
+                "Pencil",
+                "secondary",
+              )
+            : type === "offer"
+              ? btn("use6:" + r.id, "Plan a visit", "CalendarDays", "secondary")
+              : "") + btn("trash6:" + r.id, "Delete", "Trash2", "danger")
+        : ""),
+  );
+}
+async function persist6(r, remove = false) {
+  const list = ledger().filter((v) => v.id !== r.id);
+  if (!remove) list.push(r);
+  fuelReport(list.filter((v) => v.currency === currency6()));
+  data.living = list;
+  await commit(
+    remove ? "Local record removed" : "Household planner updated",
+    null,
+    true,
+  );
+  show6(r.type);
+}
+async function save6(o) {
+  const r = {
+    ...o,
+    id: o.uid || id(),
+    currency: currency6(),
+    title: o.title.trim(),
+  };
+  if (!r.title) throw Error("Enter a name.");
+  if (r.type !== "support") r.amount = pence(o.cost);
+  if (r.type === "sub") {
+    r.lead = Number(o.lead);
+    if (r.freq === "Weekly" && r.lead > 7)
+      throw Error("For weekly subscriptions use a lead of up to 7 days.");
+    if (o.status === "Confirmed" && (!o.end || !o.ref.trim()))
+      throw Error("Add the effective stop date and confirmation reference.");
+    if (o.status === "Requested" && !o.follow)
+      throw Error("Choose a follow-up date.");
+    if (o.status !== "Confirmed" && o.end)
+      throw Error("Clear the stop date until confirmed.");
+  }
+  if (r.type === "cash" && r.end && r.end <= r.date)
+    throw Error("Stop must be after the first date.");
+  if (r.type === "offer") {
+    if (r.start > r.date || !r.where.trim())
+      throw Error("Check dates and shop.");
+    r.qty = +o.qty;
+    r.extra = pence(o.fees);
+    feedGroup = r.group;
+  }
+  if (r.type === "fuel") {
+    if (o.time > local(Date.now())) throw Error("Check the top-up time.");
+    r.date = o.time.slice(0, 10);
+    r.miles = +o.miles;
+    r.litres = +o.litres;
+    r.bucket = "Need";
+    r.freq = "Once";
+  }
+  return persist6(r);
+}
+function renderFresh(el, list) {
+  if (!el.isConnected) return;
+  fetched = list;
+  el.innerHTML =
+    list
+      .map((r, i) =>
+        row(
+          "result6:" + i,
+          r.title,
+          r.where || "Posted " + stamp(r.at),
+          "ExternalLink",
+        ),
+      )
+      .join("") || "<p>No matches. Try another search or a longer period.</p>";
+  paint();
+}
+const feedCapable = () => native || location.origin === "http://127.0.0.1:4726";
+async function readFeed(tag, span) {
+  if (
+    data.offline ||
+    locked ||
+    !ukFor(data.region) ||
+    !Object.values(feeds).includes(tag)
+  )
+    throw Error("Feeds unavailable");
+  let raw;
+  if (native)
+    raw = (
+      await CapacitorHttp.get({
+        url: "https://www.hotukdeals.com/rss/tag/" + tag,
+        responseType: "text",
+        connectTimeout: 7000,
+        readTimeout: 9000,
+      })
+    ).data;
+  else if (feedCapable()) {
+    const res = await fetch("/offers/" + tag, {
+      headers: { "X-Equora": "feed" },
+      signal: AbortSignal.timeout(14000),
+    });
+    if (!res.ok) throw Error();
+    raw = await res.text();
+  } else throw Error();
+  return parseFeed(raw, span);
+}
+let checkingWatch = false,
+  retryAt = 0;
+function drawWatch() {
+  const el = $("#watchResult");
+  if (!el) return;
+  const w = data.offerWatch;
+  el.innerHTML =
+    w && ukFor(data.region)
+      ? row(
+          "matches6",
+          w.group + " • " + (w.results?.length || 0) + " recent matches",
+          data.offline
+            ? "Automatic checks paused"
+            : checkingWatch
+              ? "Refreshing…"
+              : w.checked
+                ? "Checked " + stamp(w.checked)
+                : "Waiting for a feed",
+          "Search",
+        )
+      : "";
+  paint();
+}
+async function checkWatch() {
+  const w = data.offerWatch;
+  if (
+    !w ||
+    checkingWatch ||
+    locked ||
+    document.hidden ||
+    !feedCapable() ||
+    data.offline ||
+    !ukFor(data.region) ||
+    Date.now() < retryAt
+  )
+    return;
+  if (w.checked && Date.now() - w.checked < w.days * 86400000) return;
+  checkingWatch = true;
+  drawWatch();
+  try {
+    const all = await readFeed(feeds[w.group], w.days);
+    if (w !== data.offerWatch || locked || data.offline || !ukFor(data.region))
+      return;
+    w.results = matchOffers(all, w.words);
+    w.checked = Date.now();
+    await save(data);
+  } catch {
+    retryAt = Date.now() + 900000;
+  } finally {
+    checkingWatch = false;
+    drawWatch();
+  }
+}
+function watchForm() {
+  const w = data.offerWatch;
+  modal(
+    "Automatic deal watch",
+    `<p>Choose one UK category. When Equora is open and unlocked, it checks the latest feed after the interval. The service sees your chosen category and network address. Matching and saved results stay local.</p>` +
+      (data.offline || !feedCapable()
+        ? "<p>Paused until connections are enabled on the mobile build or local feed server.</p>"
+        : "") +
+      form(
+        "watch6",
+        select("group", "Category", Object.keys(feeds), w?.group || feedGroup) +
+          field(
+            "words",
+            "Match any phrase, separated by commas. Blank matches all.",
+            w?.words || "",
+            "text",
+            'maxlength="160"',
+          ) +
+          select(
+            "days",
+            "Check every",
+            ["24 hours", "7 days"],
+            w?.days === 7 ? "7 days" : "24 hours",
+          ),
+        "Save and check",
+      ) +
+      (w
+        ? btn("stop6", "Delete watch and saved matches", "Trash2", "danger")
+        : ""),
+  );
+}
+setInterval(checkWatch, 60000);
+async function refresh6() {
+  const el = $("#fresh6"),
+    tag = feeds[feedGroup],
+    span = feedSpan;
+  if (data.offline) {
+    el.innerHTML = btn(
+      "settings",
+      "Enable connections in Settings",
+      "Settings",
+      "secondary",
+    );
+    paint();
+    return;
+  }
+  el.textContent = "Looking for offers…";
+  try {
+    const found = await readFeed(tag, span);
+    renderFresh(el, found);
+    if (el.isConnected)
+      el.insertAdjacentHTML(
+        "afterbegin",
+        "<small>HotUKDeals • recent community posts. Verify stock, location, dates and prices with the retailer.</small>",
+      );
+  } catch {
+    if (el.isConnected) {
+      el.innerHTML =
+        "<p>Feed unavailable here. Use the mobile build, local feed server or view the offers directly.</p>" +
+        btn("live6", "Open HotUKDeals", "ExternalLink", "secondary");
+      paint();
+    }
+  }
+}
+async function findRun6(o) {
+  const target = $("#runs6");
+  if (data.offline)
+    throw Error("External requests off. Enable connections in Settings.");
+  target.textContent = "Checking public events…";
+  try {
+    const res = await fetch("https://images.parkrun.com/events.json", {
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(12000),
+    });
+    renderFresh(target, runs(await res.json(), o.area, o.series === "Junior"));
+  } catch {
+    target.textContent =
+      "Event list unavailable. Check the official event page before travel.";
+  }
+}
+function people6(t) {
+  return (
+    field(
+      "who",
+      "Who is going?",
+      t.who || "",
+      "text",
+      'list="people6" maxlength="120"',
+    ) +
+    field("where", "Where?", t.where || "", "text", 'maxlength="150"') +
+    field(
+      "helper",
+      "Who is helping?",
+      t.helper || "",
+      "text",
+      'list="people6" maxlength="120"',
+    ) +
+    `<datalist id="people6">${[
+      ...household().people.map((p) => p.label),
+      ...entries()
+        .filter((e) => e.type === "support")
+        .map((e) => e.title),
+    ]
+      .map((p) => '<option value="' + safe(p) + '"></option>')
+      .join("")}</datalist>` +
+    select(
+      "helpState",
+      "Helper status",
+      ["Not needed", "Ask", "Confirmed", "Backup needed"],
+      t.helpState,
+    ) +
+    field(
+      "lead",
+      "Also remind at 9am this many days before",
+      t.lead || 0,
+      "number",
+      'min="0" max="365" required',
+    )
+  );
+}
+function offerPage(k) {
+  const r = fetched[k];
+  if (!r) return;
+  modal(
+    r.title,
+    "<p>" +
+      safe(r.where || stamp(r.at)) +
+      " · " +
+      safe(new URL(r.url).hostname) +
+      "</p><p>Confirm any location, dates, conditions and costs. This is a public listing.</p>" +
+      go("source6:" + k, "Check original", "ExternalLink") +
+      (r.where
+        ? ""
+        : btn("keep6:" + k, "Compare price", "Wallet", "secondary")) +
+      btn("visit6:" + k, "Add to calendar", "CalendarDays", "secondary"),
+  );
+}
+function livingAction(a, x, y) {
+  const r = entries().find((e) => e.id === x);
+  switch (a) {
+    case "living":
+      return show6(x);
+    case "month6":
+      if (x === "cash") budgetMonth = moveMonth(budgetMonth, +y);
+      else focusDay = moveMonth(focusDay.slice(0, 7), +y) + "-01";
+      return show6(x);
+    case "day6":
+      focusDay = x;
+      return show6("diary");
+    case "routine6":
+      return editor({
+        kind: x,
+        at: focusDay + "T09:00",
+        repeat:
+          x === "Birthday"
+            ? "Yearly"
+            : x === "School run"
+              ? "Weekly"
+              : x === "Routine"
+                ? "Daily"
+                : "Once",
+        lead: x === "Birthday" ? 7 : 0,
+      });
+    case "review6":
+      return editor({
+        title: "Check " + feedGroup.toLowerCase() + " offers",
+        kind: "Deal",
+        repeat: x,
+      });
+    case "entry6":
+      if (r) return edit6(r.type, r);
+      return;
+    case "add6":
+      return edit6(x, { bucket: y });
+    case "trash6":
+      return modal(
+        "Delete record?",
+        "<p>Related calculated dates will also disappear. This does not cancel a service or payment.</p>" +
+          go("erase6:" + x, "Delete permanently"),
+      );
+    case "erase6":
+      return persist6(r, true);
+    case "cancel6":
+      return modal(
+        "Cancellation draft",
+        `<label>Review before sending<textarea id="words" rows="6">Please cancel my ${safe(r.title)} service at the earliest permitted date. Please confirm the last charge, any fees and the effective end date in writing.</textarea></label><p>Use the official provider channel. Stopping payment alone may leave the contract active. Nothing has been sent.</p>` +
+          btn("copywords", "Copy message", "Copy", "secondary") +
+          btn(
+            "requested6:" + x,
+            "I sent it · set a follow-up",
+            "CalendarDays",
+            "secondary",
+          ),
+      );
+    case "requested6":
+      return edit6("sub", {
+        ...r,
+        status: "Requested",
+        end: "",
+        follow: shift(today6(), 7),
+      });
+    case "use6":
+      return editor({
+        title: r.title,
+        where: r.where,
+        kind: "Deal",
+        at: r.date + "T10:00",
+      });
+    case "link6":
+      return externalPlace("https://" + directories[feedGroup][x][1]);
+    case "gym6":
+      return modal(
+        "Gym cost comparison",
+        form(
+          "gymCompare",
+          [
+            "Monthly membership",
+            "Joining fee",
+            "Single visit",
+            "Visits per month",
+            "Months including minimum term",
+          ]
+            .map((t, i) =>
+              field(
+                "v" + i,
+                t + (i < 3 ? " · " + currency6() : ""),
+                ["", 0, "", 4, 1][i],
+                "number",
+                i < 3
+                  ? 'min="0" step=".01" required'
+                  : 'min="1" max="120" required',
+              ),
+            )
+            .join(""),
+          "Compare",
+        ) +
+          '<div id="gymResult" role="status"></div><p>Enter zero per visit to compare free alternatives. Add any compulsory fees. Check cancellation terms before joining.</p>' +
+          btn("living:offer", "Back to offers", "", "secondary"),
+      );
+    case "watch6":
+      return watchForm();
+    case "matches6": {
+      const w = data.offerWatch;
+      modal(
+        "Recent matches",
+        '<p>Community posts only. Confirm terms and expiry.</p><div id="found6"></div>' +
+          btn("watch6", "Manage deal watch", "Settings", "secondary"),
+      );
+      return renderFresh($("#found6"), w.results || []);
+    }
+    case "stop6":
+      delete data.offerWatch;
+      return commit("Deal watch removed", "Watch removed");
+    case "group6":
+      feedGroup = x;
+      return show6("offer");
+    case "span6":
+      feedSpan = +x;
+      return show6("offer");
+    case "result6":
+      return offerPage(x);
+    case "source6":
+      return externalPlace(fetched[x].url);
+    case "live6":
+      return externalPlace(
+        "https://www.hotukdeals.com/tag/" + feeds[feedGroup],
+      );
+    case "keep6":
+      return edit6("offer", {
+        title: fetched[x].title.slice(0, 120),
+        note: fetched[x].url,
+      });
+    case "visit6":
+      return editor({
+        title: fetched[x].title,
+        where: fetched[x].where || "",
+        kind: "Activity",
+        repeat: fetched[x].where ? "Weekly" : "Once",
+        details: fetched[x].url,
+      });
+    case "run6":
+      return modal(
+        "Find a UK parkrun",
+        "<p>Search a town or park name locally in the public event directory. Check age rules, registration, times and cancellations on the event page.</p>" +
+          form(
+            "findRun6",
+            field("area", "Town or park", "", "search", "required") +
+              select(
+                "series",
+                "Event type",
+                ["Junior", "5K"],
+                feedGroup === "Children" ? "Junior" : "5K",
+              ),
+            "Search",
+          ) +
+          '<div id="runs6" aria-live="polite"></div>',
+      );
+  }
+}
+
 function home() {
   let open = sorted().filter((x) => !x.done),
     matches = match(data).filter((s) => s.reasons.length);
   return `<div class="split"><div><div class="hero"><button class="orb" data-a="voice" aria-label="Talk to Equora"><canvas></canvas></button><div class="eyebrow">Equora &nbsp; / &nbsp; ${data.offline ? "On device" : "Links enabled"}</div><h1>${lang()[7]}</h1></div>${ask()}
  ${emergencyButtons()}<div class="grid quick">${tile("find", lang()[8], "Compass") + tile("new", lang()[9], "Bell", "blue") + tile("scan", lang()[10], "ScanLine", "purple")}</div></div>
- <div>${section("Your next steps", "cases", "Applications")}
+ <div><div id="watchResult"></div>${row("living:cash", "Monthly budget", fmt(totals(entries(), today6().slice(0, 7)).remaining) + " planned balance", "Wallet") + row("living:offer", "Deals & outings", "Groceries, family activities and gyms", "ShoppingBag") + section("Your next steps", "cases", "Applications")}
  <div class="card feature"><h2>${matches.length ? matches.length + " possible matches" : "Find support for you"}</h2><p>${matches.length ? "Review your circumstances against official guidance." : "Check benefits, discounts and grants in " + regions[data.region] + "."}</p>${btn(matches.length ? "find" : "profile", matches.length ? "Review matches" : "Check my profile", "ArrowRight")}</div>
  ${data.region <= 3 ? card(row("life:housing", "Need somewhere safe tonight?", "Housing help and charity phone numbers", "House")) : ""}
  ${data.region <= 3 ? card(row("family", "UK family guide", "Children, caring, status and winter help", "UsersRound")) : ""}
@@ -1426,6 +2385,18 @@ function render() {
   if (page === "plan")
     body =
       section("Your plan", "new", "＋ Add") +
+      row(
+        "living:diary",
+        "Family calendar",
+        "Birthdays, activities, renewals and helpers",
+        "CalendarHeart",
+      ) +
+      row(
+        "living:support",
+        "Support network",
+        "Manage helpers and availability",
+        "UsersRound",
+      ) +
       `<div class="chips">${periods.map((x) => btn("period:" + x, x, "", period === x ? "active" : "")).join("")}</div>` +
       card(
         sorted()
@@ -1457,6 +2428,8 @@ function render() {
           ));
   if (page === "tools")
     body =
+      section("Household & savings") +
+      livingGrid() +
       section("Life management") +
       lifeGrid() +
       section("Workspace") +
@@ -1484,6 +2457,10 @@ function render() {
       );
   main.innerHTML = page === "home" ? home() : `<div class="page">${body}</div>`;
   if (page === "find") results();
+  if (page === "home") {
+    drawWatch();
+    void checkWatch();
+  }
   paint();
   orb($(".orb"));
 }
@@ -1561,7 +2538,7 @@ function editor(t = {}, seed = "", kind = "Reminder") {
     t.id ? "Edit item" : "New plan item",
     form(
       "task",
-      `<input type="hidden" name="id" value="${t.id || ""}">${field("title", "What needs doing?", t.title || clean, "text", 'required maxlength="180"') + select("kind", "Category", categories, t.kind || kind) + field("at", "Check date and local time", local(at), "datetime-local", "required") + select("repeat", "Repeat after completion", ["Once", "Daily", "Weekly", "Monthly", "Yearly"], t.repeat || "Once")}<label>Details<textarea name="details" rows="3" maxlength="3000">${safe(t.details)}</textarea></label><p>${data.notify && persistent() ? "Device alerts enabled." : "In-app reminders only."} Saving a plan does not book an appointment.</p>`,
+      `<input type="hidden" name="id" value="${t.id || ""}">${field("title", "What needs doing?", t.title || clean, "text", 'required maxlength="180"') + select("kind", "Category", categories, t.kind || kind) + field("at", "Check date and local time", local(at), "datetime-local", "required") + select("repeat", "Repeat • completion moves the next date", ["Once", "Daily", "Weekly", "Monthly", "Yearly"], t.repeat || "Once") + people6(t)}<label>Details<textarea name="details" rows="3" maxlength="3000">${safe(t.details)}</textarea></label><p>${data.notify && persistent() ? "Device alerts enabled." : "In-app reminders only."} Saving a plan does not book an appointment.</p>`,
       "Save item",
     ) +
       (t.id
@@ -1988,6 +2965,14 @@ function life(x) {
   const urgent = x === "housing" && uk;
   const tools =
     (uk || x === "exchange" || x === "away" ? localActions(x) : "") +
+    (x === "garage"
+      ? row(
+          "living:fuel",
+          "Fuel log",
+          "Track mileage and cost per mile",
+          "CarFront",
+        )
+      : "") +
     familyActions(x) +
     (x === "tax" && uk
       ? row(
@@ -2180,6 +3165,18 @@ async function askChief(q) {
   }
   const protect = protectionIntent(q);
   if (protect) return helpPanel(protect);
+  if (!/^(remind|schedule|book|define|translate)/i.test(q)) {
+    for (const [key, test] of Object.entries({
+      fuel: /fuel|top.?up|odometer|petrol|diesel|mileage|mpg/i,
+      sub: /subscriptions?|cancel.*(gym|membership)|renewals?/i,
+      offer:
+        /grocer|shop deals|eating out|restaurant|promo|kids activities|places to go|gym|deals?/i,
+      cash: /budget|needs and wants|save money|savings goal/i,
+      support: /support net|helpers?/i,
+      diary: /birthday|school run|daily run|family calendar|weekly activit/i,
+    }))
+      if (test.test(q)) return show6(key);
+  }
   const plan = chief(q);
   if (plan.includes("housing")) return life("housing");
   if (plan[0] === "terms" && /^define /i.test(q)) return dictionary(q.slice(7));
@@ -2405,6 +3402,10 @@ function calendar() {
   let dt = (d) =>
     new Date(d).toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
   let items = sorted().filter((t) => !t.done && inPeriod(t.at));
+  const escapeICS = (s) =>
+    String(s || "")
+      .replace(/[\r\n]/g, " ")
+      .replace(/([\\,;])/g, "\\$1");
   if (!items.length) throw Error("No open items in this range");
   let lines = [
     "BEGIN:VCALENDAR",
@@ -2416,6 +3417,13 @@ function calendar() {
       "DTSTAMP:" + dt(Date.now()),
       "DTSTART:" + dt(t.at),
       "SUMMARY:" + t.title.replace(/[\r\n]/g, " ").replace(/([\\,;])/g, "\\$1"),
+      "LOCATION:" + escapeICS(t.where),
+      "DESCRIPTION:" +
+        escapeICS(
+          [t.who, t.helper && "Helper " + t.helper, t.helpState]
+            .filter(Boolean)
+            .join(" • "),
+        ),
       "END:VEVENT",
     ]),
     "END:VCALENDAR",
@@ -2467,6 +3475,7 @@ async function action(code) {
   if (a === "guard") return helpPanel(x, y);
   if (locked && a === "close") return close();
   if (locked) return;
+  if (a === "living" || a.endsWith("6")) return livingAction(a, x, y);
   if (nav.some((n) => n[0] === a)) {
     page = a;
     close();
@@ -2920,7 +3929,7 @@ async function action(code) {
     case "ics":
       return modal(
         "Export calendar?",
-        `<p>Creates an unencrypted calendar file with the titles and next dates of open items in this range. Your calendar may sync elsewhere.</p>${go("export", "Export .ics")}`,
+        `<p>Creates an unencrypted calendar file with the titles, places, participants, helpers and next dates of open items in this range. Calculated money reminders cover up to 90 days. Your calendar may sync elsewhere.</p>${go("export", "Export .ics")}`,
       );
     case "export":
       close();
@@ -3230,6 +4239,37 @@ async function handle(formEl) {
       el.note.value = "Received item • unverified";
       return;
     }
+    case "gymCompare": {
+      const r = gymCosts(o.v0, o.v1, o.v2, +o.v3, +o.v4);
+      $("#gymResult").innerHTML = card(
+        "<b>" +
+          r.best +
+          " · difference " +
+          fmt(r.save) +
+          "</b><p>Membership " +
+          fmt(r.member) +
+          " • Individual visits " +
+          fmt(r.dropIn) +
+          "</p>",
+      );
+      return;
+    }
+    case "watch6": {
+      data.offerWatch = {
+        days: o.days === "7 days" ? 7 : 1,
+        group: o.group,
+        words: o.words,
+      };
+      retryAt = 0;
+      page = "home";
+      await commit("Deal watch set", "Saved locally");
+      void checkWatch();
+      return;
+    }
+    case "save6":
+      return save6(o);
+    case "findRun6":
+      return findRun6(o);
     case "guardBudget": {
       const pennies = [o.b0, o.b1, o.b2, o.b3].map((v) =>
         Math.round(Number(v) * 100),
@@ -3375,6 +4415,8 @@ async function handle(formEl) {
         );
       }
       locked = false;
+      if (native && data.notify)
+        alerts(data).catch(() => toast("Check reminder permissions"));
       lastActive = Date.now();
       return render();
     case "create":
@@ -3713,7 +4755,22 @@ setInterval(() => {
 const announced = new Set();
 setInterval(() => {
   if (locked || document.hidden) return;
-  const due = data.tasks.find(
+  const due = [
+    ...data.tasks,
+    ...financeDates(entries(), today6(), today6()),
+    ...data.tasks
+      .filter(
+        (t) =>
+          !t.done &&
+          +t.lead &&
+          shift(local(t.at).slice(0, 10), -t.lead) === today6(),
+      )
+      .map((t) => ({
+        ...t,
+        at: atDay(today6()).toISOString(),
+        id: t.id + "-early",
+      })),
+  ].find(
     (t) =>
       !t.done && +new Date(t.at) <= Date.now() && !announced.has(t.id + t.at),
   );

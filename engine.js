@@ -27,6 +27,11 @@ export const flags = [
   "Looking for funding",
 ];
 export const categories = [
+  "Birthday",
+  "School run",
+  "Activity",
+  "Budget",
+  "Fuel",
   "Reminder",
   "Subscription",
   "Renewal",

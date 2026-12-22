@@ -1,3 +1,60 @@
+# Equora 0.6 · Money and family calendar
+
+## Start here
+
+The release ZIP includes a prebuilt dist/index.html, so the live preview does not require npm, a package install or Jarvis. On macOS, open a terminal in the extracted Equora-0.6 folder and run the following command with Python 3 installed.
+
+    bash Start-Equora.command
+
+The command starts workstation/offers.py on 127.0.0.1 port 4726. The browser opens after the server binds. Leave the terminal open during use. Press Control-C to stop. The same server works with python3 workstation/offers.py on Linux. A Git-only checkout must build dist first. See earlier developer setup notes. Use fictional data during evaluation.
+
+In Settings turn off the external-connection block to use provider links or live offers. Under Tools → Household & savings → Deals & outings choose a category and a time window. The separate HTML preview includes local comparisons, reminders and links, but the RSS source restricts browser access from a local file. Use the supplied launcher or native build for the feeds. Browser storage belongs to the origin. Opening another file or using a different host or port can create a separate workspace. No automatic migration between those workspaces is performed.
+
+## How the planner works
+
+- Monthly budget recognises recurring income, needs, wants, savings targets and saved transfers. Each month counts its actual scheduled dates, including weekly payments that occur five times. A target is a goal. A Saved entry reduces funds available to spend. Figures are based on your entries. There is no bank connection or money movement.
+- Fuel and subscription entries feed the monthly budget automatically. Do not duplicate those charges. Amounts are stored in the current currency. Changing to a region with another currency switches the ledger, without converting it. Check the shared Plan when switching profiles.
+- Subscriptions start with the first charge you enter. The calendar calculates review dates and renewals. Review unused discretionary subscriptions and check notice periods. Weekly savings examples use 52 charges. Potential savings exclude cancellation fees. Use the cancellation draft with the provider yourself. Requested keeps charges in the forecast. Confirmed requires the first no-charge date and a reference. This status is self-reported. Keep the final bill and verify any refund independently. No direct cancellation or financial action occurs.
+- Log vehicle, station, time, litres, amount paid and odometer in miles. Mark full tanks accurately. MPG and cost per mile use the distance between two full tanks and purchases after the first fill through the next full tank. Include all intervening partial fills. Missing purchases distort estimates. A five-pence difference is an illustration, not a current pump price.
+- Each offer can be saved with price, quantity, unit, extra charges, validity and conditions. Compare identical baskets, meals, tickets or gym visits using the same label and unit. The lowest entered cost per unit includes extras. Check actual quantities, stock, location, loyalty terms and minimum spend before buying. This is not a complete market ranking.
+- Automatic deal watch is optional. One UK category can be checked every 24 hours or seven days when the app is open, online and unlocked. Checks can be delayed while suspended. A local term filter matches any of your comma-separated phrases. Blank means all. The source sees the category request and network metadata. No household, budget or search text is included. The feed only covers a limited recent selection. Posting time does not establish current availability. The preview caches public XML for up to 15 minutes in memory. Stored matches may become stale. Open the original post to confirm. No promotion notifications are sent by a remote service.
+- Compare gym passes and membership over the minimum term, including joining fees. Outdoor facilities and junior parkrun have their own entry rules. Search a town or park locally in the public UK parkrun directory. Check the official event page for dates, ages, registration and cancellations.
+- Enter people, helpers, location, frequency and lead days in Plan. The family month grid projects repeat occurrences. Editing one changes the underlying series. Completing a repeat advances the series start. Calendar reminders do not contact helpers or make bookings. Helper names are copied into events and remain there after the helper record changes. Check when a helper is unconfirmed or needs backup.
+- The calendar grid includes calculated renewals, reviews, scheduled budget entries, saved offer expiry dates and fuel history. The Plan list and ICS export include the next stored items and up to 90 days of calculated financial reminders. The export includes people, helpers and locations in plain text. It is a snapshot, not bidirectional calendar sync. Budget and fuel edits or deletions recalculate derived entries. Delete review tasks separately if added by hand.
+- Device alerts require a saved workspace, permission and a mobile build. They schedule the next 50 eligible entries within a rolling 370-day window on relevant saves and unlock. Reopen regularly to replenish. The browser has in-app reminders only. Check critical dates with the provider.
+
+## Validation and release gates
+
+The Linux build passed 48 Node tests and six Chromium scripts. A separate opt-in test, test_feeds.py, exercised the loopback preview and live category feeds with the watch. This can fail if the network, published posts or provider rules change. Tests include calendar boundaries, effective cancellations, expense totals, full-tank calculations, helper edits, fee comparison and offer matching. No real subscriptions, bookings, payments or messages were submitted.
+
+Before production, confirm feed reuse rights, automated access and rate limits with providers. Test on physical iOS and Android devices including notification scheduling, daylight saving, offline transitions and encrypted workspace upgrades. Confirm zero duplicate charges, no unapproved account changes and accurate dates against sample provider statements. Device compilation, signing and delivery of native alerts are unverified here.
+
+## Reference services
+
+- [MoneyHelper budget planner](https://www.moneyhelper.org.uk/en/everyday-money/budgeting/budget-planner)
+- [MoneyHelper Direct Debits and standing orders](https://www.moneyhelper.org.uk/en/everyday-money/banking/direct-debits-and-standing-orders.html)
+- [RAC fuel guidance](https://www.rac.co.uk/drive/advice/how-to/fuel-saving-tips/)
+- [HotUKDeals](https://www.hotukdeals.com/)
+- [parkrun events](https://images.parkrun.com/events.json)
+
+- [Aldi Super 6](https://www.aldi.co.uk/super-6)
+- [Lidl weekly offers](https://www.lidl.co.uk/c/store/pick-of-the-week/a10089839)
+- [Tesco promotions](https://www.tesco.com/shop/en-GB/promotions)
+- [Compare groceries • Trolley](https://www.trolley.co.uk/)
+- [Kids eat free offers](https://www.moneysavingexpert.com/deals/kids-eat-free/)
+- [Surplus food • Too Good To Go](https://www.toogoodtogo.com/en-gb/how-does-the-app-work)
+- [Outdoor gyms • TGO Activate](https://www.tgogc.com/tgo-activate-app)
+- [PureGym day passes](https://www.puregym.com/membership-options/day-pass/)
+- [The Gym Group offers](https://www.thegymgroup.com/gym-membership-deals-and-offers)
+- [Rail attraction offers](https://www.daysoutguide.co.uk/)
+- [National Trust visits](https://www.nationaltrust.org.uk/visit)
+- [Junior parkrun guide](https://support.parkrun.com/hc/en-us/articles/20039077073554-1-6-What-is-junior-parkrun)
+- [Local council programmes](https://www.gov.uk/find-local-council)
+- [School holiday dates](https://www.gov.uk/school-term-holiday-dates)
+- [UK rail days out](https://www.daysoutguide.co.uk/)
+
+Earlier release notes and platform setup follow.
+
 # Equora 0.5 · Emergency help and community tools
 
 Use sample data. This preview is not an emergency dispatch service. In the UK call 999 directly for immediate danger or a life-threatening emergency. Do not wait for the app, a GPS fix or a web page.
