@@ -1,0 +1,179 @@
+.familybanner {
+  background: linear-gradient(120deg, var(--paper), var(--soft));
+  border: 1px solid color-mix(in srgb, var(--accent) 19%, transparent);
+}
+.familybanner h2 {
+  font-size: 1.45rem;
+  letter-spacing: -0.045em;
+  margin-top: 9px;
+}
+.person h2,
+.person p,
+.familybanner h2 {
+  overflow-wrap: anywhere;
+}
+.person .line {
+  align-items: flex-start;
+  padding-block: 17px;
+}
+.person .line .grow {
+  line-height: 1.25;
+}
+.person small {
+  font-size: 0.86rem;
+  line-height: 1.42;
+}
+.person .space {
+  margin-bottom: 9px;
+}
+.familytabs {
+  gap: 6px;
+}
+.familytabs button {
+  padding: 6px 11px;
+}
+.caution {
+  background: color-mix(in srgb, #f4ae24 13%, var(--paper));
+  border-radius: 13px;
+  font-size: 0.87rem;
+  padding: 11px;
+  margin: 13px 0;
+  border-left: 3px solid #dc9820;
+}
+dialog h2 {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+dialog p {
+  font-size: 0.96rem;
+}
+dialog form label:has([type="checkbox"]) {
+  cursor: pointer;
+  min-height: 44px;
+  margin: 4px 0;
+}
+.mark:before,
+.mark:after {
+  display: none;
+}
+.tile,
+.line,
+.logo {
+  perspective: 420px;
+}
+.logo .mark,
+.tile .bubble,
+.line .bubble {
+  --face: #159d91;
+  --base: #06565f;
+  color: white;
+  width: 45px;
+  height: 45px;
+  border-radius: 15px;
+  position: relative;
+  background:
+    radial-gradient(ellipse at 21% -15%, #ffffff96, transparent 52%),
+    linear-gradient(144deg, var(--face) 16%, var(--base) 98%);
+  transform-style: preserve-3d;
+  transform: rotateX(8deg) rotateY(-8deg) translateZ(1px);
+  box-shadow:
+    inset 0 1.5px 1px #ffffff96,
+    inset 0 -1px 2px #08273840,
+    0 2px 0 var(--base),
+    0 5px 8px -3px color-mix(in srgb, var(--base) 55%, transparent);
+  transition:
+    transform 0.32s cubic-bezier(0.16, 0.76, 0.19, 1.35),
+    box-shadow 0.25s;
+}
+.logo .mark {
+  --face: #105d64;
+  --base: #092938;
+  height: 35px;
+  width: 35px;
+  border-radius: 12px;
+  color: #abfff3;
+}
+.bubble svg,
+.logo svg {
+  transform: translateZ(6px);
+  filter: drop-shadow(0 2px 1px #08273840);
+  stroke-width: 1.8;
+  transition: transform 0.38s;
+}
+.tile .blue,
+.line:nth-child(4n + 2) .bubble {
+  --face: #479dea;
+  --base: #2256aa;
+}
+.tile .purple,
+.line:nth-child(4n + 3) .bubble {
+  --face: #a27aef;
+  --base: #6240ba;
+}
+.line:nth-child(4n) .bubble,
+.tile:nth-child(5n) .bubble {
+  --face: #ef9b42;
+  --base: #b84d23;
+}
+[data-mode="dark"] .bubble {
+  outline: 1px solid #ffffff23;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.line, .tile, .logo):is(:hover, :focus-visible) :is(.bubble, .mark) {
+    transform: rotateX(var(--rx, -12deg)) rotateY(var(--ry, 19deg))
+      translateZ(5px) scale(1.075);
+    box-shadow:
+      inset 0 1px 1px #ffffff90,
+      0 3px 0 var(--base),
+      0 7px 19px color-mix(in srgb, var(--face) 46%, transparent);
+  }
+  :is(.line, .tile, .logo):is(:hover, :focus-visible) :is(.bubble, .mark) svg {
+    transform: translateZ(11px) rotate(-7deg);
+  }
+  :is(.tile, .line, .logo):active :is(.bubble, .mark) {
+    transform: translateZ(-4px) rotateX(23deg) rotateY(-12deg) scale(0.93);
+    transition: transform 0.09s;
+  }
+  .logo:hover svg,
+  [data-glyph="Sun"]:hover svg,
+  [data-glyph="Settings"]:hover svg {
+    animation: spinOnce 1.5s ease;
+  }
+  @keyframes spinOnce {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes appear {
+    from {
+      opacity: 0.5;
+      transform: rotateY(-45deg) scale(0.87);
+    }
+  }
+  .tile .bubble {
+    animation: appear 0.35s ease-out;
+  }
+}
+@media (max-width: 540px) {
+  .quick .tile .bubble,
+  .line .bubble {
+    width: 39px;
+    height: 39px;
+    border-radius: 13px;
+  }
+  .tile {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .familybanner .secondary {
+    padding: 8px 3px;
+  }
+  .logo .mark {
+    width: 31px;
+    height: 31px;
+  }
+  .tag {
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+}

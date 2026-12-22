@@ -1,7 +1,22 @@
+import { glyphs, serviceIcons } from "./symbols.js";
+import {
+  topics,
+  groups,
+  headcount,
+  placements,
+  familyRoles,
+  hourBands,
+  relationships,
+  statuses,
+  caution,
+  routes,
+  topicFor,
+} from "./household.js";
 import { copy } from "./locale.js";
 import { device, forecast, publicSearch } from "./extras.js";
 import { deadlines, billTotal } from "./engine.js";
 import "./style.css";
+import "./family.css";
 import {
   createIcons,
   House,
@@ -87,6 +102,7 @@ import QR from "qrcode";
 import jsQR from "jsqr";
 import { orb, stop } from "./orb.js";
 const icons = {
+  ...glyphs,
   House,
   Search,
   CalendarDays,
@@ -164,14 +180,14 @@ const go = (a, t, k = "") => btn(a, t, k, "primary");
 const tile = (a, t, k, tone = "") =>
   btn(
     a,
-    `<span class="bubble ${tone}">${icon(k)}</span>${safe(t)}`,
+    `<span class="bubble ${tone}" data-glyph="${k}">${icon(k)}</span>${safe(t)}`,
     "",
     "tile",
   );
 const row = (a, t, d, k = "Folder") =>
   btn(
     a,
-    `<span class="bubble">${icon(k)}</span><span class="grow">${safe(t)}<small>${safe(d)}</small></span>${icon("ChevronRight")}`,
+    `<span class="bubble" data-glyph="${k}">${icon(k)}</span><span class="grow">${safe(t)}<small>${safe(d)}</small></span>${icon("ChevronRight")}`,
     "",
     "line",
   );
@@ -281,7 +297,9 @@ function fail(e) {
   if (dialog.open && $(".error")) $(".error").textContent = s;
   else toast(s);
 }
+dialog.addEventListener("close", () => window.speechSynthesis?.cancel());
 function modal(title, body) {
+  window.speechSynthesis?.cancel();
   dialog.innerHTML = `<div class="space"><h2>${safe(title)}</h2>${btn("close", "", "X", "circle", "Close")}</div>${body}<div class="error" role="alert"></div>`;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -329,11 +347,224 @@ const sourceRow = (s) =>
     s.reasons?.length
       ? "Review · " + s.reasons.join(", ")
       : new URL(s.url).hostname,
-    "Globe2",
+    serviceIcons[sources.findIndex((v) => v.url === s.url)] || "BookOpen",
   );
 const caseRow = (c) => row("case:" + c.id, c.title, c.stage, "ClipboardList");
 const ask = () =>
   `<form id="ask" class="ask">${btn("add", "", "Plus", "circle", "Quick actions")}<input autocomplete="off" aria-label="Ask Equora" placeholder="Ask Equora anything…" name="q" maxlength="300"><button class="circle action" aria-label="Send or speak">${icon("AudioLines")}</button></form>`;
+const household = () => (data.household ??= { people: [], relation: 0 });
+let familyTab = "My home";
+function familyPage() {
+  const h = household(),
+    counts = headcount(h.people),
+    r = data.region;
+  const list = (keys, p) =>
+    keys
+      .map((k) => {
+        const t = topics[k];
+        return row("guide:" + k + ":" + (p?.id || ""), t.title, t.why, t.icon);
+      })
+      .join("");
+  const intro = `<div class="space section"><h2>UK family guide</h2>${btn("profile", regions[r], "MapPin", "pill")}</div>`;
+  if (r > 3)
+    return (
+      intro +
+      card(
+        "<p>These guides cover England, Wales, Scotland and Northern Ireland. For other places, use the local directory.</p>" +
+          go("find", "Explore support"),
+      )
+    );
+  const tabs = `<div class="chips familytabs">${["My home", ...groups].map((t) => btn("familytab:" + t, t, "", familyTab === t ? "active" : "")).join("")}</div>`;
+  const banner = `<div class="card familybanner"><div class="space"><span class="eyebrow">At home</span>${btn("familyedit", "Edit", "Pencil", "pill")}</div><h2>${counts.home} ${counts.home === 1 ? "person" : "people"} · ${counts.parents} ${counts.parents === 1 ? "parent" : "parents"}</h2><p>${counts.adults} aged 18+ · ${counts.children} under 18 · ${counts.outside} living elsewhere</p><small>${relationships[h.relation]} · Ages are entered by you. Update after a birthday.</small><div class="grid">${btn("person:adult", "Adult", "Plus", "secondary") + btn("person:child", "Child", "Plus", "secondary")}</div></div>`;
+  if (familyTab !== "My home")
+    return (
+      intro +
+      tabs +
+      `<p>Choose a guide. You can use these without saving personal details.</p>` +
+      card(
+        list(
+          Object.keys(topics).filter(
+            (k) =>
+              topics[k].group === familyTab &&
+              topics[k].areas.includes(String(r)),
+          ),
+        ),
+      )
+    );
+  const note = `<p>Use made-up details in this preview. We suggest what to check. The office decides who gets help.</p>`;
+  const members = h.people
+    .map(
+      (
+        p,
+      ) => `<article class="card person"><div class="space"><div class="grow"><h2>${safe(p.label)} · ${p.age}</h2><p>${p.young ? placements[p.placement] : familyRoles[p.role]}${p.outside ? " · Lives elsewhere" : ""}</p></div>${btn("person:" + p.id, "", "Pencil", "circle", "Edit " + p.label)}</div>
+ ${caution(p) ? `<div class="caution">Before claiming money, check which rules apply to this person. ${btn("guide:advice:" + p.id, "Find advice", "", "link")}</div>` : ""}
+ ${p.young && p.age >= 16 && p.age < 20 ? `<small>${p.education ? "In education or training. Check the course." : "Check the leaving date."}</small>` : ""}
+ ${list(routes(p, h, r), p) || "<p>Review the shared checklist below.</p>"}</article>`,
+    )
+    .join("");
+  return (
+    intro +
+    tabs +
+    note +
+    banner +
+    members +
+    section("Shared checklist") +
+    card(list(routes(null, h, r))) +
+    row(
+      "review",
+      "Check dates in a letter",
+      "Approve reminders before adding them.",
+      "CalendarPlus",
+    ) +
+    row(
+      "cases",
+      "Your applications",
+      "Review drafts and reported progress.",
+      "ClipboardList",
+    )
+  );
+}
+function familyEdit() {
+  let h = household();
+  modal(
+    "At home",
+    form(
+      "famform",
+      select(
+        "relation",
+        "Relationship",
+        relationships,
+        relationships[h.relation],
+      ) +
+        check("pregnant", "Expecting a baby", h.pregnant) +
+        check("low", "We need help with living costs", h.low) +
+        check("adopt", "We are planning to adopt", h.adopt) +
+        check("foster", "We are thinking about fostering", h.foster) +
+        check("wind", "Check the Windrush schemes", h.wind) +
+        "<small>Count each person once. A benefit office may count your family differently.</small>",
+      "Update my guide",
+    ),
+  );
+}
+function personEdit(x) {
+  const h = household(),
+    p = h.people.find((v) => v.id === x) || { young: x === "child" },
+    young = p.young;
+  const name =
+    p.label ||
+    (young ? "Child " : "Adult ") +
+      (1 + h.people.filter((v) => v.young === young).length);
+  modal(
+    p.id
+      ? "Edit person"
+      : young
+        ? "Add a child or young person"
+        : "Add an adult",
+    form(
+      "personform",
+      `<input type="hidden" name="id" value="${p.id || ""}"><input type="hidden" name="young" value="${young ? 1 : 0}"><p>Use a nickname. Do not enter identity numbers. Keep each person’s answers separate.</p>` +
+        field("label", "Nickname", name, "text", 'maxlength="35" required') +
+        field(
+          "age",
+          "Age in years",
+          p.age ?? "",
+          "number",
+          'min="' +
+            (young ? 0 : 18) +
+            '" max="' +
+            (young ? 19 : 120) +
+            '" required step="1"',
+        ) +
+        (young
+          ? select(
+              "placement",
+              "Care arrangement",
+              placements,
+              placements[p.placement],
+            ) + check("education", "In education or training", p.education)
+          : select("role", "Who is this?", familyRoles, familyRoles[p.role]) +
+            check("pension", "Reached State Pension age", p.pension)) +
+        check("parent", "Parent or guardian of a child here", p.parent) +
+        check("outside", "Lives somewhere else", p.outside) +
+        check(
+          "needs",
+          "Needs extra daily help or help moving around",
+          p.needs,
+        ) +
+        select(
+          "hours",
+          "Hours this person cares for someone each week",
+          hourBands,
+          hourBands[p.hours],
+        ) +
+        select("status", "UK status · optional", statuses, statuses[p.status]) +
+        "<small>If you are unsure, choose the first option. No document is needed.</small>",
+      "Save and check",
+    ) + (p.id ? btn("forget:" + x, "Remove person", "Trash2", "danger") : ""),
+  );
+}
+function guide(k, who) {
+  const t = topics[k],
+    p = household().people.find((x) => x.id === who);
+  if (!t || !t.areas.includes(String(data.region))) return;
+  const key = k + ":" + (who || "");
+  const existing = data.cases.find(
+    (c) => c.guideKey === key && c.area === data.region,
+  );
+  modal(
+    t.title,
+    `<div class="tag">${icon(t.icon)}${safe(p?.label || t.group)} · ${regions[data.region]}</div><div class="card"><h3>What it means</h3><p>${safe(t.why)}</p><h3 style="margin-top:14px">What to do</h3><p>${safe(t.next)}</p></div>
+ ${(caution(p || { status: 1 }) || (!p && household().people.some(caution))) && ["Family", "Care", "Home & money"].includes(t.group) ? '<p class="caution">Before applying, ask an adviser to check the person’s immigration conditions. No decision has been made.</p>' : ""}
+ ${btn("speak:" + k, "Read aloud / stop", "Volume2", "secondary")}
+ ${t.phone ? btn("call:" + k, t.phone, "Phone", "secondary") : ""}
+ ${existing ? go("case:" + existing.id, "Open saved worksheet", "ClipboardList") : go("sheet:" + key, "Help with a form", "NotebookPen")}
+ ${btn("script:" + k, "What can I say?", "MessageCircle", "secondary") + btn("gvisit:" + k, "Open official guide", "ExternalLink", "secondary") + btn("gremind:" + k, "Set a reminder", "CalendarPlus", "secondary")}
+ <small>${safe(t.url)} · Reviewed 22 December 2026. Check the live page before acting.</small>`,
+  );
+}
+function helpScript(k) {
+  const t = topics[k];
+  modal(
+    "Words you can use",
+    `<p>Read this aloud or change the message. Nothing is sent.</p><label>My message<textarea id="words" rows="8">${safe("Hello. I need help with " + t.title + ". Can you explain what I can do in simple words? What form should I use? What proof do you need? When must I reply? Please send me the next steps in writing.")}</textarea></label><div class="chips">${btn("phrase:language", "Add interpreter request") + btn("phrase:access", "Add accessible format") + btn("phrase:date", "Add deadline question")}</div>${btn("copywords", "Copy message", "Copy", "secondary")}${t.phone ? btn("call:" + k, t.phone, "Phone", "secondary") : ""}<small>Copying puts the text on your device clipboard. Do not include private numbers.</small>`,
+  );
+}
+function worksheet(k, who) {
+  const h = household(),
+    p = h.people.find((x) => x.id === who),
+    t = topics[k],
+    counts = headcount(h.people);
+  const personal = p
+    ? `${p.label} · age ${p.age} · ${p.young ? placements[p.placement] : familyRoles[p.role]}${p.outside ? " · lives elsewhere" : ""}`
+    : "Household";
+  const prefill = `${regions[data.region]} · ${personal}\nPeople recorded at home – ${counts.adults} adults and ${counts.children} under 18. Parents or guardians recorded at home – ${counts.parents}.\n${p?.young && p.age >= 16 ? "Education or training – " + (p.education ? "yes" : "check dates") + "\n" : ""}${p?.hours ? "Care hours each week – " + hourBands[p.hours] + "\n" : ""}${t.next}`;
+  modal(
+    "Prepare your answers",
+    form(
+      "prep",
+      `<input type="hidden" name="topic" value="${k}"><input type="hidden" name="who" value="${who || ""}"><h3>${safe(t.title)}</h3><p>This is a private worksheet. Check each answer against the real form. Nothing is sent.</p><label>What applies to me<textarea name="summary" rows="6" maxlength="900">${safe(prefill)}</textarea></label>` +
+        field("when", "When did things change?", "", "date") +
+        field(
+          "proof",
+          "What proof can I show?",
+          "",
+          "text",
+          'maxlength="280" placeholder="For example, a placement letter"',
+        ) +
+        field(
+          "ask",
+          "What do I need help with?",
+          "",
+          "text",
+          'maxlength="280"',
+        ) +
+        field("due", "Reply by · use the date on your letter", "", "date") +
+        check("notify", "Suggest a reminder for this date at 09:00", false),
+      "Save for review",
+    ),
+  );
+}
+
 function home() {
   let open = sorted().filter((x) => !x.done),
     matches = match(data).filter((s) => s.reasons.length);
@@ -341,6 +572,7 @@ function home() {
  <div class="grid quick">${tile("find", lang()[8], "Compass") + tile("new", lang()[9], "Bell", "blue") + tile("scan", lang()[10], "ScanLine", "purple")}</div></div>
  <div>${section("Your next steps", "cases", "Applications")}
  <div class="card feature"><h2>${matches.length ? matches.length + " possible matches" : "Find support for you"}</h2><p>${matches.length ? "Review your circumstances against official guidance." : "Check benefits, discounts and grants in " + regions[data.region] + "."}</p>${btn(matches.length ? "find" : "profile", matches.length ? "Review matches" : "Check my profile", "ArrowRight")}</div>
+ ${data.region <= 3 ? card(row("family", "UK family guide", "Children, caring, status and winter help", "UsersRound")) : ""}
  ${data.cases.slice(0, 2).map(caseRow).join("")}
  ${section("Coming up", "plan", "View plan") + card(open.length ? open.slice(0, 3).map(taskRow).join("") : row("new", "Set your first reminder", "Renewals, appointments and routines", "CalendarPlus"))}
  <div class="center">${btn(persistent() ? "lock" : "setup", persistent() ? "Lock workspace" : "Temporary session · Enable local saving", "LockKeyhole", "small")}</div></div></div>`;
@@ -350,16 +582,22 @@ function render() {
   theme();
   stop();
   $("header").innerHTML =
-    btn("home", '<span class="mark"></span>Equora', "", "logo") +
+    btn(
+      "home",
+      '<span class="mark">' + icon("Orbit") + "</span>Equora",
+      "",
+      "logo",
+    ) +
     `<div class="row">${btn("profile", roles[data.roles[0]] + (data.roles.length > 1 ? " +" + (data.roles.length - 1) : "") + icon("ChevronDown"), "", "pill") + btn("settings", "", "Settings", "circle", "Settings")}</div>`;
   $("nav").innerHTML = nav
     .map(([a, t, k], i) => btn(a, lang()[i + 2], k, page === a ? "chosen" : ""))
     .join("");
   let body = "";
+  if (page === "family") body = familyPage();
   if (page === "find")
     body =
       section("Explore support", "profile", "Edit profile") +
-      `<p>${regions[data.region]} · ${data.roles.map((i) => roles[i]).join(" / ")}</p><p>Suggestions only. Check current rules with each provider.</p>${data.region <= 3 ? '<div class="chips">' + btn("public", "GOV.UK search", "Search") + btn("district", "Find my council", "MapPin") + "</div>" : ""}<input id="filter" type="search" aria-label="Filter services" placeholder="Search public services" value="${safe(filter)}"><div id="matches"></div>`;
+      `<p>${regions[data.region]} · ${data.roles.map((i) => roles[i]).join(" / ")}</p><p>Suggestions only. Check current rules with each provider.</p>${data.region <= 3 ? '<div class="chips">' + btn("family", "Family guide", "UsersRound") + btn("public", "GOV.UK search", "Search") + btn("district", "Find my council", "MapPin") + "</div>" : ""}<input id="filter" type="search" aria-label="Filter services" placeholder="Search public services" value="${safe(filter)}"><div id="matches"></div>`;
   if (page === "plan")
     body =
       section("Your plan", "new", "＋ Add") +
@@ -396,6 +634,7 @@ function render() {
     body =
       section("Workspace") +
       `<div class="grid">${[
+        ["family", "UK family guide", "UsersRound"],
         ["cases", "Applications", "ClipboardList"],
         ["profile", "Circumstances", "UserRound"],
         ["plan", "Tracker", "Target"],
@@ -443,8 +682,22 @@ function results() {
       x.title.toLowerCase().includes(filter.toLowerCase()) ||
       x.tag.toLowerCase().includes(filter.toLowerCase()),
   );
+  const guideRows = filter.trim()
+    ? Object.values(topics)
+        .filter(
+          (t) =>
+            t.areas.includes(String(data.region)) &&
+            (t.title + " " + t.why)
+              .toLowerCase()
+              .includes(filter.trim().toLowerCase()),
+        )
+        .map((t) =>
+          row("guide:" + t.key, t.title, "Simple guide · " + t.group, t.icon),
+        )
+        .join("")
+    : "";
   $("#matches").innerHTML = card(
-    list.map(sourceRow).join("") ||
+    guideRows + list.map(sourceRow).join("") ||
       "<p>No entries here. Change your search or profile region.</p>",
   );
   paint();
@@ -564,7 +817,7 @@ function showCase(c) {
     `<p>Local tracking only. You apply directly through the provider.</p>
  ${b ? card(`<h3>${b.same ? "Entered amounts agree" : "Mismatch · follow up"}</h3><p>${safe(b.currency)} ${money(b.monthly)} monthly difference · ${money(b.annual)} annualised. Based on your entries, no external verification.</p>`) : ""}
  ${form("track", `<input type="hidden" name="id" value="${c.id}">${select("stage", "Your reported status", stages, c.stage)}<label>Checklist and reference<textarea name="note" rows="5" maxlength="2000">${safe(c.note)}</textarea></label>`, "Save progress")}
- ${btn("source:" + c.n, "Provider details", "ExternalLink", "secondary") + btn("draft:" + c.id, "Draft an enquiry", "Pencil", "secondary") + btn("follow:" + c.id, "Add follow-up", "Bell", "secondary") + btn("bill:" + c.id, "Compare monthly bill", "Wallet", "secondary") + btn("remove:cases:" + c.id, "Delete case", "Trash2", "danger")}`,
+ ${btn(c.guideKey ? "gvisit:" + c.guideKey.split(":")[0] : "source:" + c.n, "Provider details", "ExternalLink", "secondary") + btn(c.guideKey ? "script:" + c.guideKey.split(":")[0] : "draft:" + c.id, "Draft an enquiry", "Pencil", "secondary") + btn("follow:" + c.id, "Add follow-up", "Bell", "secondary") + (c.guideKey ? btn("review", "Review reminders", "CalendarDays", "secondary") : btn("bill:" + c.id, "Compare monthly bill", "Wallet", "secondary")) + btn("remove:cases:" + c.id, "Delete case", "Trash2", "danger")}`,
   );
 }
 function showBill(c) {
@@ -584,6 +837,11 @@ async function askChief(q) {
   if (/read deadlines|import renewals/i.test(q)) return action("import");
   if (/weather/i.test(q)) return action("weather");
   if (/currency|exchange rate/i.test(q)) return action("currency");
+  if (data.region <= 3 && !/remind|schedule/i.test(q)) {
+    const key = topicFor(q, data.region);
+    if (key) return guide(key);
+    if (/household|family|children|parents/i.test(q)) return action("family");
+  }
   const a = intent(q);
   if (["larger", "smaller", "bold", "dark", "light"].includes(a)) {
     if (a === "bold") data.bold = !data.bold;
@@ -873,6 +1131,104 @@ async function action(code) {
       return settings();
     case "setup":
       return setup();
+    case "family":
+    case "familytab":
+      page = "family";
+      familyTab = x || "My home";
+      close();
+      render();
+      window.scrollTo(0, 0);
+      return;
+    case "familyedit":
+      return familyEdit();
+    case "person":
+      return personEdit(x);
+    case "forget":
+      return modal(
+        "Remove this person?",
+        "<p>Saved worksheets and reminders stay in Applications and Plan. Delete those separately if needed.</p>" +
+          go("forgetyes:" + x, "Remove person", "Trash2"),
+      );
+    case "forgetyes":
+      household().people = household().people.filter((p) => p.id !== x);
+      return commit("Person removed", "Guide refreshed");
+    case "guide":
+      return guide(x, y);
+    case "gremind":
+      return editor({}, "Check " + topics[x].title, "Application");
+    case "speak": {
+      const speech = window.speechSynthesis;
+      if (speech?.speaking) {
+        speech.cancel();
+        return;
+      }
+      const local = speech
+        ?.getVoices()
+        .find((v) => v.localService && v.lang.startsWith("en"));
+      if (!local)
+        throw Error(
+          "No local English voice available. Try the device screen reader.",
+        );
+      const t = topics[x],
+        u = new SpeechSynthesisUtterance(t.title + ". " + t.why + " " + t.next);
+      u.voice = local;
+      u.lang = local.lang;
+      u.rate = 0.87;
+      speech.speak(u);
+      return;
+    }
+    case "script":
+      return helpScript(x);
+    case "phrase":
+      $("#words").value +=
+        " " +
+        {
+          language: "Please arrange an interpreter for me.",
+          access: "Please send an easy-read version in large print.",
+          date: "What can I do if I need more time?",
+        }[x];
+      return;
+    case "copywords": {
+      const words = $("#words");
+      try {
+        await navigator.clipboard.writeText(words.value);
+        $(".error").textContent = "Copied.";
+      } catch {
+        words.select();
+        $(".error").textContent = "Text selected. Use Copy on your device.";
+      }
+      return;
+    }
+    case "call":
+      return modal(
+        "Call this helpline?",
+        `<p>${safe(topics[x].title)} · UK ${safe(topics[x].phone)}. Your phone service may show your number.</p>${go("dial:" + x, "Open phone app", "Phone")}`,
+      );
+    case "dial":
+      if (topics[x].phone)
+        location.href = "tel:" + topics[x].phone.replace(/\s/g, "");
+      return;
+    case "gvisit":
+      return modal(
+        "External connection",
+        data.offline
+          ? "<p>External sites are blocked. The guide is available offline.</p>" +
+              go("settings", "Connection settings")
+          : "<p>Open " +
+              safe(topics[x].url) +
+              "? No answers are attached.</p>" +
+              go("gopen:" + x, "Continue to site"),
+      );
+    case "gopen":
+      if (!data.offline) {
+        if (native) await Browser.open({ url: topics[x].url });
+        else window.open(topics[x].url, "_blank", "noopener,noreferrer");
+        close();
+      }
+      return;
+    case "sheet":
+      return worksheet(x, y);
+
     case "profile":
       return profile();
     case "voice":
@@ -1225,6 +1581,86 @@ async function handle(formEl) {
       return commit("Local saving enabled", "Encrypted locally");
     case "ask":
       return askChief(o.q);
+    case "famform":
+      Object.assign(household(), {
+        relation: relationships.indexOf(o.relation),
+        low: !!o.low,
+        pregnant: !!o.pregnant,
+        wind: !!o.wind,
+        adopt: !!o.adopt,
+        foster: !!o.foster,
+      });
+      return commit("Household updated", "Guide refreshed");
+    case "personform": {
+      const members = household().people;
+      const label = o.label.trim();
+      if (
+        !label ||
+        members.some(
+          (p) => p.id !== o.id && p.label.toLowerCase() === label.toLowerCase(),
+        )
+      )
+        throw Error("Use a different nickname for each person.");
+      const person = {
+        id: o.id || id(),
+        label,
+        age: +o.age,
+        young: o.young === "1",
+        role: familyRoles.indexOf(o.role),
+        placement: placements.indexOf(o.placement),
+        parent: !!o.parent,
+        outside: !!o.outside,
+        needs: !!o.needs,
+        pension: !!o.pension,
+        education: !!o.education,
+        hours: hourBands.indexOf(o.hours),
+        status: statuses.indexOf(o.status),
+      };
+      const index = members.findIndex((p) => p.id === person.id);
+      if (index < 0) members.push(person);
+      else members[index] = person;
+      return commit("Household updated", "Guide refreshed");
+    }
+    case "prep": {
+      const t = topics[o.topic],
+        p = household().people.find((e) => e.id === o.who);
+      const key = o.topic + ":" + o.who;
+      if (o.notify && !o.due)
+        throw Error("Enter a reply date or untick the reminder.");
+      if (o.notify && Date.parse(o.due + "T09:00") <= Date.now())
+        throw Error(
+          "That reminder has passed. Untick the reminder and check the deadline now.",
+        );
+      const c = {
+        id: id(),
+        guideKey: key,
+        area: data.region,
+        title: t.title + (p ? " · " + p.label : ""),
+        stage: "Ready for review",
+        note: [
+          o.summary,
+          o.when && "Change date – " + o.when,
+          o.proof && "Evidence – " + o.proof,
+          o.ask && "Ask – " + o.ask,
+          o.due && "Reply by " + o.due,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      };
+      if (o.notify) {
+        data.pending ??= [];
+        data.pending.push({
+          id: id(),
+          title: "Check reply deadline · " + t.title,
+          at: new Date(o.due + "T09:00").toISOString(),
+          kind: "Application",
+        });
+      }
+      data.cases.unshift(c);
+      await commit("Worksheet prepared");
+      return showCase(c);
+    }
+
     case "profileForm": {
       const r = v.getAll("role").map(Number);
       if (!r.length) throw Error("Choose at least one role");
@@ -1478,3 +1914,25 @@ async function boot() {
   }
 }
 boot();
+document.addEventListener(
+  "pointermove",
+  (e) => {
+    if (
+      e.pointerType !== "mouse" ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const tile = e.target.closest(".tile,.line,.logo");
+    if (!tile) return;
+    const b = tile.getBoundingClientRect();
+    tile.style.setProperty(
+      "--rx",
+      (0.5 - (e.clientY - b.top) / b.height) * 31 + "deg",
+    );
+    tile.style.setProperty(
+      "--ry",
+      ((e.clientX - b.left) / b.width - 0.5) * 44 + "deg",
+    );
+  },
+  { passive: true },
+);

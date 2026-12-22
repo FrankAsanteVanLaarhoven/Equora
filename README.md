@@ -1,4 +1,28 @@
-# Equora · 0.1
+# Equora · 0.2 · UK family guide
+
+Start with **Tools → UK family guide → Edit**. Choose a UK nation in the profile. Add adults and children with fictional nicknames. Mark each parent or guardian, and mark relatives who live elsewhere. Ages are entered, not updated automatically. An 18 or 19 year old can still use the young person form but is counted as an adult in the home summary. The home count is descriptive. It does not decide a benefit unit or financial entitlement. Household members share one unlocked workspace. Changes do not rewrite old worksheets or reminders.
+
+Open a guide → Help with a form → review your answers. Dates go to Approvals if requested. Approve the reminder to add it to Plan. A reminder on the due date may be too late. Set an earlier one in Plan if needed. No automated filing, eligibility decision or transfer of household details takes place. Contact scripts are editable. Phone buttons ask before opening the dialler. Read aloud uses a browser-provided local English voice if available. This guide is in English and has not been tested with children or for reading age.
+
+Reviewed 22 December 2026. The guide contains 73 cards linked to 70 distinct public URLs. See UK-sources.md. A working link does not certify eligibility or future accuracy. The guide is selective and prompts checks. It does not assess earnings, household capital, actual care documentation, residence history, complex immigration exceptions or all local duties. A qualified adviser and official letters take priority. Country information is context, never a prediction of an asylum decision. The UK family views do not run in the Republic of Ireland, EU or US profiles.
+
+## Mac simulator check
+
+From the extracted source directory run this first. The check does not install dependencies, start models or update Jarvis.
+
+    bash workstation/simulators.sh check
+
+Review its output before installing anything. Use a fresh Equora directory. Once dependencies and SDKs have been checked, run npm ci if required. Start one iPhone Simulator and one Android emulator. The following commands build and install the **test app only on the selected simulator/emulator**. CocoaPods and Gradle may fetch project dependencies. Reuse of the app ID can bring forward existing test data. Use fresh simulator profiles. Neither script requires Jarvis. A physical phone is not a valid target for these commands.
+
+    bash workstation/simulators.sh ios
+    bash workstation/simulators.sh android
+
+The native projects are synchronised. The launcher passed bash syntax checking on Linux. Neither native compilation nor launch has been performed here. Confirm boot, edit and reopen, font scaling, local speech availability, notifications, camera, QR, biometric gate and app background privacy on the intended hardware. Keep real identity documents and personal data out of this release.
+
+## Verification
+
+25 unit tests and two Chromium workflows passed in the development workspace. Use npm test and npm run build, then python test_ui.py and python test_household.py with Python Playwright and Chromium installed. Family tests use fictitious data. The 67 directory entries use different Lucide glyphs with CSS perspective, shadows and cursor-responsive tilt. Reduced-motion mode removes icon animations. The central animated orb remains Three.js.
+
 
 A local-first development build for exploring support services, tracking applications and planning follow-ups. The UI runs in a Capacitor 7 WebView. Native code bridges the camera/file chooser, optional speech, photo text extraction and device services. This is an independent product, with no government affiliation.
 
