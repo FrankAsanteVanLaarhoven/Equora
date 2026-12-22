@@ -71,7 +71,7 @@ class EquoraBridge: CAPBridgeViewController {
 public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
  public let identifier = "DeviceTools"
  public let jsName = "DeviceTools"
- public let pluginMethods = [
+ public let pluginMethods: [CAPPluginMethod] = [
   CAPPluginMethod(name:"readText",returnType:CAPPluginReturnPromise),
   CAPPluginMethod(name:"listen",returnType:CAPPluginReturnPromise)
  ]
@@ -155,7 +155,7 @@ import CallKit
 public class EquoraGuard: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "EquoraGuard"
     public let jsName = "EquoraGuard"
-    public let pluginMethods = ["status", "change", "enable"].map {
+    public let pluginMethods: [CAPPluginMethod] = ["status", "change", "enable"].map {
         CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
     }
     private let directory = "app.equora.local.Calls"

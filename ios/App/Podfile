@@ -29,4 +29,15 @@ end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+  # SQLite imports ZIPFoundation. Build both for the app's minimum iOS.
+  installer.pods_project.targets.each do |target|
+    next unless %w[CapacitorCommunitySqlite ZIPFoundation].include?(target.name)
+    target.build_configurations.each do |config|
+      key = 'IPHONEOS_DEPLOYMENT_TARGET'
+      current = config.build_settings[key].to_s
+      if current.empty? || current == '$(inherited)' || Gem::Version.new(current) < Gem::Version.new('15.5')
+        config.build_settings[key] = '15.5'
+      end
+    end
+  end
 end
