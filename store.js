@@ -1,3 +1,4 @@
+import { requireNotifications } from "./welcome.js";
 import { matchesContact, minimumAge } from "./identity.js";
 import { reminderWindow } from "./living.js";
 import { Capacitor } from "@capacitor/core";
@@ -53,10 +54,11 @@ export async function read() {
 }
 export const needsAge = () => !(JSON.parse(raw).ageLimit >= minimumAge);
 export const hasProfile = () => Boolean(raw && JSON.parse(raw).profile);
-export function unlock(p, secret, identifier = "", ageChecked = false) {
-  return openVault(p, secret, identifier, ageChecked);
+export const linkedProviders = () => JSON.parse(raw).loginMethods || [];
+export function unlock(p, secret, identifier = "", ageChecked = false, verified) {
+  return openVault(p, secret, identifier, ageChecked, verified);
 }
-async function openVault(p, secret, identifier, ageChecked) {
+async function openVault(p, secret, identifier, ageChecked, verified) {
   let v = JSON.parse(raw),
     s = decode(v.s),
     k = await derive(material(p, secret, !!v.factor), s);
@@ -69,7 +71,12 @@ async function openVault(p, secret, identifier, ageChecked) {
       ),
     ),
   );
-  if (identifier !== undefined && !matchesContact(data.contact, identifier))
+  if (verified) {
+    const linked = data.linked?.[verified.provider];
+    if (data.offline || !linked || !verified.subject || !verified.issuer ||
+        linked.subject !== verified.subject || linked.issuer !== verified.issuer)
+      throw Error("Unable to unlock");
+  } else if (identifier !== undefined && !matchesContact(data.contact, identifier))
     throw Error("Unable to unlock");
   if (identifier !== undefined && !(data.ageLimit >= minimumAge) && !ageChecked)
     throw Error("Age check required");
@@ -116,6 +123,7 @@ export function save(data) {
   const bytes = enc.encode(JSON.stringify(data)),
     k = key,
     s = salt,
+    loginMethods = data.offline ? [] : Object.keys(data.linked || {}),
     ageLimit = data.ageLimit,
     profile = !!data.contact,
     factorUsed = factor;
@@ -125,6 +133,7 @@ export function save(data) {
       const i = crypto.getRandomValues(new Uint8Array(12)),
         c = await crypto.subtle.encrypt({ name: "AES-GCM", iv: i }, k, bytes);
       const str = JSON.stringify({
+        loginMethods,
         ageLimit,
         profile,
         factor: factorUsed,
@@ -144,19 +153,19 @@ export function save(data) {
       raw = str;
     }));
 }
-export async function alerts(data, ask = false) {
+export async function requestAlerts() {
+  if (!native || !key) throw Error("Enable encrypted saving on your phone first.");
+  await requireNotifications(Notif, true);
+}
+export async function alerts(data) {
   if (!native || !key) return 0;
+  if (data.notify) await requireNotifications(Notif, false);
   const pending = await Notif.getPending();
   if (pending.notifications.length)
     await Notif.cancel({
       notifications: pending.notifications.map(({ id }) => ({ id })),
     });
   if (!data.notify) return 0;
-  if (
-    (await (ask ? Notif.requestPermissions() : Notif.checkPermissions()))
-      .display !== "granted"
-  )
-    throw Error("Allow notifications in system settings");
   const list = reminderWindow(data).slice(0, 50);
   if (list.length)
     await Notif.schedule({

@@ -73,6 +73,10 @@ public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
  public let jsName = "DeviceTools"
  public let pluginMethods: [CAPPluginMethod] = [
   CAPPluginMethod(name:"readText",returnType:CAPPluginReturnPromise),
+  CAPPluginMethod(name:"providers",returnType:CAPPluginReturnPromise),
+  CAPPluginMethod(name:"socialLogin",returnType:CAPPluginReturnPromise),
+  CAPPluginMethod(name:"greet",returnType:CAPPluginReturnPromise),
+  CAPPluginMethod(name:"stopGreeting",returnType:CAPPluginReturnPromise),
   CAPPluginMethod(name:"listen",returnType:CAPPluginReturnPromise)
  ]
  private var task: SFSpeechRecognitionTask?
@@ -91,6 +95,43 @@ public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
     let lines = request.results?.compactMap{$0.topCandidates(1).first?.string} ?? []
     call.resolve(["text":lines.joined(separator:"\n")])
    } catch {call.reject("Could not read photo")}
+  }
+ }
+ private let social = SocialLogin()
+ @objc func providers(_ call: CAPPluginCall) {
+  call.resolve(["providers": social.providers])
+ }
+ @objc func socialLogin(_ call: CAPPluginCall) {
+  DispatchQueue.main.async {
+   self.social.start(call, on: self.bridge?.viewController?.view.window)
+  }
+ }
+ // Speech recognition uses a record-only audio session. Let iOS manage
+ // greeting playback separately, including after a voice command.
+ private lazy var speaker: AVSpeechSynthesizer = {
+  let engine = AVSpeechSynthesizer()
+  engine.usesApplicationAudioSession = false
+  return engine
+ }()
+ @objc func greet(_ call: CAPPluginCall) {
+  DispatchQueue.main.async {
+   guard UIApplication.shared.applicationState == .active, self.pending == nil,
+         let text = call.getString("text"), text.count <= 180,
+         let voice = AVSpeechSynthesisVoice(language: "en-GB") else {
+    call.reject("English speech unavailable. Check device voice settings.")
+    return
+   }
+   self.speaker.stopSpeaking(at: .immediate)
+   let message = AVSpeechUtterance(string: text)
+   message.voice = voice
+   self.speaker.speak(message)
+   call.resolve()
+  }
+ }
+ @objc func stopGreeting(_ call: CAPPluginCall) {
+  DispatchQueue.main.async {
+   self.speaker.stopSpeaking(at: .immediate)
+   call.resolve()
   }
  }
  @objc func listen(_ call: CAPPluginCall) {
@@ -227,6 +268,113 @@ public class EquoraGuard: CAPPlugin, CAPBridgedPlugin {
             if error != nil {
                 call.reject("Saved locally. Phone update unconfirmed. Enable or toggle Equora in call settings, then check again.")
             } else { call.resolve() }
+        }
+    }
+}
+
+import AuthenticationServices
+import CryptoKit
+
+// Only the broker subject and issuer leave native code. The vault password,
+// device check and separate key remain local requirements.
+private final class SocialLogin: NSObject, ASWebAuthenticationPresentationContextProviding, URLSessionTaskDelegate {
+    private var session: ASWebAuthenticationSession?
+    private weak var window: UIWindow?
+    private let info = Bundle.main.infoDictionary ?? [:]
+    private var project: String { info["EquoraAuthProject"] as? String ?? "" }
+    private var publishable: String { info["EquoraAuthPublishableKey"] as? String ?? "" }
+    private var scheme: String { (Bundle.main.bundleIdentifier ?? "") + ".auth" }
+    private var issuer: String { "https://\(project).supabase.co/auth/v1" }
+    var providers: [String] {
+        guard project.range(of: "^[a-z0-9]{20}$", options: .regularExpression) != nil,
+              publishable.hasPrefix("sb_publishable_") else { return [] }
+        let enabled = (info["EquoraAuthProviders"] as? String ?? "").components(separatedBy: ",")
+        return ["apple", "google", "facebook"].filter { enabled.contains($0) }
+    }
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        window ?? ASPresentationAnchor()
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+    private func encoded(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+    func start(_ call: CAPPluginCall, on anchor: UIWindow?) {
+        guard let anchor = anchor, session == nil,
+              let provider = call.getString("provider"), providers.contains(provider) else {
+            call.reject("Sign-in is unavailable. Use your local login.")
+            return
+        }
+        window = anchor
+        let verifier = encoded(SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
+        let challenge = encoded(Data(SHA256.hash(data: Data(verifier.utf8))))
+        var url = URLComponents(string: issuer + "/authorize")!
+        url.queryItems = [
+            URLQueryItem(name: "provider", value: provider),
+            URLQueryItem(name: "redirect_to", value: scheme + "://login/finish"),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "code_challenge_method", value: "s256")
+        ]
+        let flow = ASWebAuthenticationSession(url: url.url!, callbackURLScheme: scheme) { [weak self] callback, error in
+            guard let self = self else { return }
+            self.session = nil
+            guard error == nil, let callback = callback,
+                  let parts = URLComponents(url: callback, resolvingAgainstBaseURL: false),
+                  parts.scheme == self.scheme, parts.host == "login", parts.path == "/finish",
+                  parts.user == nil, parts.password == nil, parts.port == nil, parts.fragment == nil,
+                  let codes = parts.queryItems?.filter({ $0.name == "code" }),
+                  codes.count == 1, let code = codes.first?.value, !code.isEmpty else {
+                call.reject("Sign-in cancelled or incomplete. Try again or use local login.")
+                return
+            }
+            Task { await self.exchange(code, verifier, provider, call) }
+        }
+        flow.presentationContextProvider = self
+        flow.prefersEphemeralWebBrowserSession = true
+        session = flow
+        if !flow.start() {
+            session = nil
+            call.reject("Could not open sign-in. Use local login.")
+        }
+    }
+    private struct Token: Decodable { let access_token: String }
+    private struct User: Decodable {
+        let id: UUID
+        let app_metadata: Metadata
+        struct Metadata: Decodable { let providers: [String] }
+    }
+    private func exchange(_ code: String, _ verifier: String, _ provider: String, _ call: CAPPluginCall) async {
+        let client = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
+        defer { client.finishTasksAndInvalidate() }
+        func request(_ path: String, token: String? = nil) -> URLRequest {
+            var req = URLRequest(url: URL(string: issuer + path)!, timeoutInterval: 20)
+            req.setValue(publishable, forHTTPHeaderField: "apikey")
+            if let token = token { req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+            return req
+        }
+        do {
+            var post = request("/token?grant_type=pkce")
+            post.httpMethod = "POST"
+            post.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            post.httpBody = try JSONEncoder().encode(["auth_code": code, "code_verifier": verifier])
+            let (body, response) = try await client.data(for: post)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.userAuthenticationRequired) }
+            let token = try JSONDecoder().decode(Token.self, from: body).access_token
+            let (profile, status) = try await client.data(for: request("/user", token: token))
+            guard (status as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.userAuthenticationRequired) }
+            let user = try JSONDecoder().decode(User.self, from: profile)
+            guard user.app_metadata.providers.contains(provider) else { throw URLError(.userAuthenticationRequired) }
+            var end = request("/logout?scope=local", token: token)
+            end.httpMethod = "POST"
+            _ = try? await client.data(for: end)
+            call.resolve(["subject": user.id.uuidString, "issuer": issuer])
+        } catch {
+            call.reject("Could not confirm the account. Check your connection or use local login.")
         }
     }
 }

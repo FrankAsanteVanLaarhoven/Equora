@@ -1,3 +1,4 @@
+import { greeting } from "./welcome.js";
 import { meetsAge, minimumAge, contactDetails, parseContact, regions as phoneRegions } from "./identity.js";
 import { CapacitorHttp } from "@capacitor/core";
 import {
@@ -181,8 +182,10 @@ import {
   biometric,
   deviceAuthName,
   hasProfile,
+  linkedProviders,
   needsAge,
   alerts,
+  requestAlerts,
   native,
   persistent,
 } from "./store.js";
@@ -2617,9 +2620,80 @@ function editor(t = {}, seed = "", kind = "Reminder") {
         : ""),
   );
 }
+function stopGreeting() {
+  if (Capacitor.getPlatform() === "ios") device.stopGreeting().catch(() => {});
+  else window.speechSynthesis?.cancel();
+}
+async function greet() {
+  if (document.hidden || locked) return;
+  const text = greeting();
+  if (Capacitor.getPlatform() === "ios") return device.greet({ text });
+  const speech = window.speechSynthesis;
+  const voice = speech?.getVoices().find(v => v.localService && /^en-/i.test(v.lang));
+  if (!voice) throw Error("No local English voice available. Install one in device settings.");
+  speech.cancel();
+  const message = new SpeechSynthesisUtterance(text);
+  message.voice = voice;
+  message.lang = voice.lang;
+  speech.speak(message);
+}
+function voiceOptions() {
+  return check("greet", "Greet me aloud when I log in", !!data.greet) +
+    btn("previewGreeting", "Hear a greeting", "Volume2", "secondary") +
+    btn("quietGreeting", "Stop speech", "", "link");
+}
+function welcomeBack() {
+  if (native && !data.welcomeAsked) {
+    modal("How can Equora help?", form("welcome",
+      "<p>Get a notification when a plan item is due. The alert keeps the details private.</p>" +
+      check("notify", "Allow reminder notifications", !!data.notify) +
+      voiceOptions(), "Save choices") +
+      btn("skipWelcome", "Keep current settings", "", "secondary"));
+  } else if (data.greet) {
+    greet().catch(() => toast("Check the voice settings on your device."));
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopGreeting();
+});
+const socialNames = { apple: "Apple", google: "Google", facebook: "Facebook" };
+let availableProviders = [];
+function linkedAccounts() {
+  modal("Linked sign-ins",
+    "<p>Connect an account to use it instead of typing your email or phone. Your password and any extra checks still protect your local data.</p>" +
+    "<p>Sign-in opens the provider online through Supabase. Disconnecting removes the link on this device.</p>" +
+    (data.offline ? "<p>Turn off external blocking in Settings to connect an account.</p>" : "") +
+    availableProviders.map(id => data.linked?.[id]
+      ? btn("unlink:" + id, "Disconnect " + socialNames[id], "", "secondary")
+      : data.offline ? "" : btn("link:" + id, "Connect " + socialNames[id], "", "secondary")).join(""));
+}
+function loginMethods() {
+  const choices = availableProviders.filter(id => linkedProviders().includes(id));
+  if (!choices.length) return "";
+  return '<label>Log in with<select name="method"><option value="">Email or phone</option>' +
+    choices.map(id => `<option value="${id}">${socialNames[id]}</option>`).join("") +
+    '</select></label><small>Provider sign-in uses the internet. Your vault password is still required.</small>';
+}
+document.addEventListener("change", event => {
+  if (!event.target.matches("#login [name=method]")) return;
+  const input = $("#login [name=identifier]");
+  if (input) {
+    input.disabled = !!event.target.value;
+    input.closest("label").hidden = input.disabled;
+  }
+  $("#login button[type=submit]").textContent = event.target.value ?
+    "Continue with " + socialNames[event.target.value] : "Log in";
+});
+async function providerIdentity(provider) {
+  if (!availableProviders.includes(provider)) throw Error("Use your local login.");
+  const { subject, issuer } = await device.socialLogin({ provider });
+  if (!subject || !issuer) throw Error("Sign-in incomplete. Try again.");
+  return { subject, issuer, provider };
+}
 function settings() {
   modal(
     "Settings",
+    (persistent() && availableProviders.length ? btn("connections", "Linked sign-ins", "LockKeyhole", "secondary") : "") +
     (persistent() ? btn("guard:callers", "Caller labels", "Phone", "secondary") : "") +
     (persistent() ? btn("contact", data.contact ? "Email and phone" : "Add email and phone", "LockKeyhole", "secondary") : "") +
     form(
@@ -2640,6 +2714,7 @@ function settings() {
           'min="85" max="180" required',
         ) +
         check("bold", "Bold text", data.bold) +
+        voiceOptions() +
         check(
           "offline",
           "Block external sites, lookups and live rates",
@@ -2649,7 +2724,7 @@ function settings() {
           ? check("bio", "Device authentication on unlock", data.bio) +
             check("notify", "Local notifications · next 50 items", data.notify)
           : "<p>Browser mode uses in-app reminders. Biometrics and system alerts require the mobile app.</p>") +
-        "<p>External sites have their own privacy policies. No accounts or document sharing are connected.</p>",
+        "<p>External sites have their own privacy policies. Linking a sign-in does not share workspace documents.</p>",
       "Apply settings",
     ) +
       btn(
@@ -3352,6 +3427,7 @@ async function askChief(q) {
   );
 }
 async function voice() {
+  stopGreeting();
   if (native) {
     modal(
       "Listening…",
@@ -3597,6 +3673,27 @@ async function action(code) {
     return modal("Continue without saving", form("guestAge", birthField(), "Continue"));
   if (locked && a === "close") return close();
   if (locked) return;
+  if (a === "connections" && persistent()) return linkedAccounts();
+  if (["link", "unlink"].includes(a) && persistent() && availableProviders.includes(x)) {
+    const linked = { ...data.linked };
+    if (a === "link") {
+      if (data.offline || linked[x]) return;
+      const result = await providerIdentity(x);
+      if (locked || !dialog.open) return;
+      linked[x] = { subject: result.subject, issuer: result.issuer };
+    } else delete linked[x];
+    await save({ ...data, linked });
+    data.linked = linked;
+    return linkedAccounts();
+  }
+  if (a === "previewGreeting") return greet();
+  if (a === "quietGreeting") return stopGreeting();
+  if (a === "skipWelcome") {
+    await save({ ...data, welcomeAsked: true });
+    data.welcomeAsked = true;
+    stopGreeting();
+    return close();
+  }
   if (a === "living" || a.endsWith("6")) return livingAction(a, x, y);
   if (nav.some((n) => n[0] === a)) {
     page = a;
@@ -3885,6 +3982,7 @@ async function action(code) {
       );
     }
     case "close":
+      if ($("#welcome") || $("#prefs")) stopGreeting();
       return close();
     case "focus":
       close();
@@ -4557,8 +4655,10 @@ async function handle(formEl) {
     case "login": {
       const check = needsAge();
       if (check) checkAge(o.birth);
+      const verified = o.method && linkedProviders().includes(o.method)
+        ? await providerIdentity(o.method) : undefined;
       try {
-        data = await unlock(o.pass, o.key, o.identifier, check);
+        data = await unlock(o.pass, o.key, o.identifier, check, verified);
       } catch {
         throw Error(
           "Unable to unlock. Check your login details and device authentication.",
@@ -4575,9 +4675,10 @@ async function handle(formEl) {
       }
       locked = false;
       if (native && data.notify)
-        alerts(data).catch(() => toast("Check reminder permissions"));
+        await alerts(data).catch(() => toast("Check reminder permissions"));
       lastActive = Date.now();
-      return render();
+      render();
+      return welcomeBack();
     }
     case "contact": {
       if (!persistent()) return;
@@ -4604,7 +4705,8 @@ async function handle(formEl) {
       data.bio = !!o.bio;
       locked = false;
       lastActive = Date.now();
-      return commit("Local saving enabled", "Encrypted locally");
+      await commit("Local saving enabled", "Encrypted locally");
+      return welcomeBack();
     }
     case "ask":
       return askChief(o.q);
@@ -4725,10 +4827,23 @@ async function handle(formEl) {
         true,
       );
     }
+    case "welcome": {
+      if (o.notify) await requestAlerts();
+      const next = { ...data, greet: !!o.greet, notify: !!o.notify, welcomeAsked: true };
+      await save(next);
+      data = next;
+      close();
+      stopGreeting();
+      if (data.greet) greet().catch(() => toast("Check your device voice settings."));
+      await alerts(data);
+      return toast("Preferences saved. Change them anytime in Settings.");
+    }
     case "prefs":
       if ((o.bio || o.notify) && !persistent())
         throw Error("Enable local saving before device options");
       if (o.bio && !data.bio) await biometric();
+      if (o.notify) await requestAlerts();
+      stopGreeting();
       Object.assign(data, {
         language: o.language,
         mode: o.mode,
@@ -4736,11 +4851,13 @@ async function handle(formEl) {
         size: +o.size,
         offline: !!o.offline,
         bold: !!o.bold,
+        greet: !!o.greet,
+        welcomeAsked: true,
         notify: !!o.notify,
         bio: !!o.bio,
       });
       await commit("Preferences updated", "Settings applied");
-      if (native) await alerts(data, true);
+      if (native && persistent()) await alerts(data);
       return;
     case "track":
       Object.assign(
@@ -4887,11 +5004,11 @@ document.addEventListener("submit", (e) => {
   const formEl = e.target;
   run(async () => {
     const button = formEl.querySelector('button[type="submit"]');
-    const access = ["login", "create"].includes(formEl.id) && button;
+    const access = ["login", "create", "welcome", "prefs"].includes(formEl.id) && button;
     const label = access && button.innerHTML;
     if (access) {
       button.disabled = true;
-      button.textContent = formEl.id === "login" ? "Unlocking…" : "Protecting workspace…";
+      button.textContent = formEl.id === "login" ? "Unlocking…" : formEl.id === "create" ? "Protecting workspace…" : "Saving choices…";
     }
     try {
       await handle(formEl);
@@ -5010,12 +5127,16 @@ async function boot() {
   try {
     const saved = await read();
     authName = await deviceAuthName();
+    if (Capacitor.getPlatform() === "ios") {
+      const result = await device.providers().catch(() => ({ providers: [] }));
+      availableProviders = result.providers.filter(id => Object.hasOwn(socialNames, id));
+    }
     fresh = !saved;
     const title = saved ? "Log in" : "Welcome to Equora";
     document.title = (saved ? "Log in" : "Sign up") + " · Equora";
     access.innerHTML = `<h1>${title}</h1>` + (saved
       ? `<p>Unlock your workspace on this device.</p>` +
-        form("login", (needsAge() ? birthField() : "") + (hasProfile() ? field("identifier", "Email or phone number", "", "text",
+        form("login", (needsAge() ? birthField() : "") + loginMethods() + (hasProfile() ? field("identifier", "Email or phone number", "", "text",
           'required autocomplete="username" autocapitalize="none" spellcheck="false"') : "") +
           passwordField("pass", "Password") +
           (needsFactor() ? field("key", "Separate key", "", "password", 'required autocomplete="off"') : ""),
