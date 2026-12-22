@@ -28,6 +28,7 @@ with sync_playwright() as playwright:
         page.locator('dialog button[type=submit]').click()
 
     page = open_workspace()
+    action("guest")
     page.locator("#ask input").fill(f"Remind me to {marker} tomorrow at 9 am")
     page.locator("#ask input").press("Enter")
     submit()

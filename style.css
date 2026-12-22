@@ -682,3 +682,27 @@ dialog details summary{cursor:pointer;padding:14px 0;font-weight:600}
 .diary6 .today6{border:1px solid var(--accent)}
 .month6 button{font-size:1.5rem}
 #fresh6{max-height:42dvh;overflow:auto;padding:8px;border:1px solid var(--line);border-radius:18px}
+
+/* Local workspace entry */
+.entering #shell {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
+.entering nav { display: none }
+.entering main { margin: auto 0; padding-block: 16px }
+.entry { width: min(100%, 390px); margin: auto; text-align: center }
+.entry .orb {
+  height: clamp(144px, 29svh, 250px);
+  background: radial-gradient(ellipse, #70dadb30, transparent 70%);
+}
+.entry h1 { font-size: clamp(1.8rem, 7vw, 2.2rem); margin: 8px 0 }
+.entry p { max-width: 34ch; margin: 0 auto 14px; color: var(--sub) }
+.entry label { text-align: left }
+.entry input { font-size: max(16px, 1rem) }
+.entry small { justify-content: center; margin-top: 16px; color: var(--sub) }
+.entry small svg { flex: none }
+.entry .aidbar { margin-top: clamp(24px, 6svh, 60px) }
+.entry button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }

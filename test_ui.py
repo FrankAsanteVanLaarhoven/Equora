@@ -8,6 +8,7 @@ with sync_playwright() as w:
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.on('console',lambda m:print(m.text[:180]) if m.type=='error' else None)
  p.goto(Path('dist/index.html').resolve().as_uri())
+ p.locator('[data-a="guest"]').click()
  p.wait_for_timeout(900)
  p.screenshot(path='./mobile.png')
  print(errors,p.locator('body').inner_text()[:200])

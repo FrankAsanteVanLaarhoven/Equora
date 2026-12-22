@@ -1,7 +1,7 @@
 import { reminderWindow } from "./living.js";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications as Notif } from "@capacitor/local-notifications";
-import { BiometricAuth } from "@aparajita/capacitor-biometric-auth";
+import { BiometricAuth, BiometryType } from "@aparajita/capacitor-biometric-auth";
 export const native = Capacitor.isNativePlatform();
 let factor = false;
 let db,
@@ -68,6 +68,19 @@ export async function unlock(p, secret) {
   key = k;
   salt = s;
   return data;
+}
+export async function deviceAuthName() {
+  if (!native) return "";
+  try {
+    const result = await BiometricAuth.checkBiometry();
+    if (result.isAvailable && result.biometryType === BiometryType.faceId)
+      return "Face ID";
+    if (result.isAvailable && result.biometryType === BiometryType.touchId)
+      return "Touch ID";
+  } catch {
+    // The system authentication prompt still determines access.
+  }
+  return "device authentication";
 }
 export async function biometric() {
   if (!native) throw Error("Device authentication requires the mobile build");

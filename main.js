@@ -178,6 +178,7 @@ import {
   unlock,
   enable,
   biometric,
+  deviceAuthName,
   alerts,
   native,
   persistent,
@@ -2368,6 +2369,8 @@ function home() {
 }
 function render() {
   if (locked) return;
+  document.body.classList.remove("entering");
+  document.title = "Equora · Personal workspace";
   theme();
   stop();
   $("header").innerHTML =
@@ -2601,12 +2604,12 @@ function settings() {
       ),
   );
 }
-function setup() {
+function setup(authName = "") {
   modal(
     "Save on this device",
     form(
       "create",
-      `<p>Use a unique passphrase with at least 12 characters. There is no recovery. Clearing app or browser storage removes your data. This development build is for sample data.</p>${field("pass", "Passphrase", "", "password", 'required minlength="12" autocomplete="new-password"') + field("again", "Repeat passphrase", "", "password", 'required autocomplete="new-password"')}`,
+      `<p>Use a unique passphrase with at least 12 characters. There is no recovery. Clearing app or browser storage removes your data. This development build is for sample data.</p>${field("pass", "Passphrase", "", "password", 'required minlength="12" autocomplete="new-password"') + field("again", "Repeat passphrase", "", "password", 'required autocomplete="new-password"') + (authName ? check("bio", "Also require " + authName + " or device passcode at login", false) : "")}`,
       "Encrypt workspace",
     ),
   );
@@ -3478,6 +3481,11 @@ async function action(code) {
     s = sources[Number(x)];
   if (a === "aid") return aid(x, y);
   if (a === "guard") return helpPanel(x, y);
+  if (locked && fresh && a === "signup") return setup(authName);
+  if (locked && fresh && a === "guest") {
+    locked = false;
+    return render();
+  }
   if (locked && a === "close") return close();
   if (locked) return;
   if (a === "living" || a.endsWith("6")) return livingAction(a, x, y);
@@ -4214,7 +4222,7 @@ async function action(code) {
 async function handle(formEl) {
   const v = new FormData(formEl),
     o = Object.fromEntries(v);
-  if (locked && !["login", "scanRisk", "guardBudget"].includes(formEl.id))
+  if (locked && !(fresh && formEl.id === "create") && !["login", "scanRisk", "guardBudget"].includes(formEl.id))
     return;
   switch (formEl.getAttribute("id")) {
     case "pin":
@@ -4426,7 +4434,17 @@ async function handle(formEl) {
       return render();
     case "create":
       if (o.pass !== o.again) throw Error("Passphrases must match");
-      await enable(o.pass, data);
+      if (o.bio) {
+        try {
+          await biometric();
+        } catch {
+          throw Error("Device check cancelled or unavailable. Retry or uncheck the device option.");
+        }
+      }
+      await enable(o.pass, { ...data, bio: !!o.bio });
+      data.bio = !!o.bio;
+      locked = false;
+      lastActive = Date.now();
       return commit("Local saving enabled", "Encrypted locally");
     case "ask":
       return askChief(o.q);
@@ -4706,7 +4724,24 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("submit", (e) => {
   e.preventDefault();
-  run(() => handle(e.target));
+  const formEl = e.target;
+  run(async () => {
+    const button = formEl.querySelector('button[type="submit"]');
+    const access = ["login", "create"].includes(formEl.id) && button;
+    const label = access && button.innerHTML;
+    if (access) {
+      button.disabled = true;
+      button.textContent = formEl.id === "login" ? "Unlocking…" : "Protecting workspace…";
+    }
+    try {
+      await handle(formEl);
+    } finally {
+      if (access && button.isConnected) {
+        button.disabled = false;
+        button.innerHTML = label;
+      }
+    }
+  });
 });
 document.addEventListener("input", (e) => {
   if (e.target.id === "itemFilter") {
@@ -4784,17 +4819,36 @@ setInterval(() => {
     toast("A plan item is due. Check Plan.");
   }
 }, 15000);
+let fresh = false, authName = "";
 async function boot() {
+  document.body.classList.add("entering");
+  theme();
+  $("header").innerHTML = '<div class="logo"><span class="mark">' + icon("Orbit") + '</span>Equora</div>';
+  main.innerHTML = `<div class="entry">
+    <div class="orb" aria-hidden="true"><canvas></canvas></div>
+    <div id="access"><p role="status">Checking local storage…</p></div>
+    ${emergencyButtons()}</div>`;
+  paint();
+  orb($(".orb"));
+  const access = $("#access");
   try {
-    if (await read()) {
-      main.innerHTML = `<div class="page">${emergencyButtons()}${section("Unlock Equora") + form("login", field("pass", "Local passphrase", "", "password", 'required autocomplete="current-password"') + (needsFactor() ? field("key", "Separate key", "", "password", 'required autocomplete="off"') : ""), "Unlock")}</div>`;
-      return;
-    }
-    locked = false;
-    render();
-  } catch (e) {
-    main.textContent =
-      "Workspace unavailable. Storage access is required. " + e.message;
+    const saved = await read();
+    authName = await deviceAuthName();
+    fresh = !saved;
+    const title = saved ? "Welcome back" : "Welcome to Equora";
+    document.title = (saved ? "Log in" : "Sign up") + " · Equora";
+    access.innerHTML = `<h1>${title}</h1>` + (saved
+      ? `<p>Unlock your workspace on this device.</p>` +
+        form("login", field("pass", "Local passphrase", "", "password", 'required autocomplete="current-password"') +
+          (needsFactor() ? field("key", "Separate key", "", "password", 'required autocomplete="off"') : ""),
+          icon("LockKeyhole") + "Log in") +
+        (authName ? `<small>${icon("Fingerprint")} If enabled, ${authName} or your device passcode comes next.</small>` : "")
+      : `<p>Keep your plans and documents together in an encrypted workspace on this device.</p>` +
+        go("signup", "Sign up", "LockKeyhole") +
+        btn("guest", "Continue without saving", "", "secondary"));
+    paint();
+  } catch {
+    access.innerHTML = '<p role="alert">Could not open local storage. Check available space and reopen Equora.</p>';
   }
 }
 boot();
