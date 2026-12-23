@@ -4,6 +4,10 @@ from pathlib import Path
 import time, urllib.request, urllib.parse
 from threading import Lock
 feeds = {'groceries','restaurant','gym','days-out','kids','travel'}
+ONS_SOURCES = {
+    'prices': 'https://www.ons.gov.uk/economy/inflationandpriceindices/bulletins/consumerpriceinflation/latest',
+    'earnings': 'https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/bulletins/averageweeklyearningsingreatbritain/latest',
+}
 cache = {}
 lock = Lock()
 class SameSite(urllib.request.HTTPRedirectHandler):
@@ -43,6 +47,17 @@ def read_public(key):
             raise ValueError("Unexpected response")
         return content.decode("utf-8")
 
+
+def read_ons(key):
+    if key not in ONS_SOURCES:
+        raise ValueError("Unknown ONS release")
+    request = Request(ONS_SOURCES[key], headers={"User-Agent": "Equora public ONS release reader/0.7"})
+    with build_opener(NoRedirect()).open(request, timeout=10) as response:
+        content = response.read(300001)
+        if response.status != 200 or len(content) > 300000 or b"<html" not in content.lower():
+            raise ValueError("Unexpected ONS response")
+        return content
+
 class Preview(BaseHTTPRequestHandler):
  def do_GET(self):
   if self.headers.get('Host')!='127.0.0.1:4726':return self.send_error(403)
@@ -54,6 +69,11 @@ class Preview(BaseHTTPRequestHandler):
    try:body=read_public(self.path.split('/')[-1]).encode('utf-8')
    except (OSError,ValueError):return self.send_error(502)
    mime='text/plain'
+  elif self.path in ('/ons/prices','/ons/earnings'):
+   if self.headers.get('X-Equora')!='feed':return self.send_error(403)
+   try:body=read_ons(self.path.split('/')[-1])
+   except (OSError,ValueError):return self.send_error(502)
+   mime='text/html'
   elif self.path.startswith('/offers/') and self.path[8:] in feeds:
    if self.headers.get('X-Equora')!='feed':return self.send_error(403)
    try:body=get_feed(self.path[8:])

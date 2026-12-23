@@ -1,0 +1,2 @@
+# Python browser automation used by the existing test_*.py UI checks.
+playwright==1.66.1

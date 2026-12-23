@@ -1,4 +1,5 @@
 import {refreshPublic,guidance,changelog,taxLogin} from "./hmrc-public.mjs";
+import { refreshOns } from "./ons-public.mjs";
 import {
   authorizationUrl,
   exchangeCode,
@@ -179,6 +180,8 @@ import {
   RotateCcw,
   Copy,
   PawPrint,
+  RefreshCw,
+  ChartNoAxesCombined,
 } from "lucide";
 import {
   roles,
@@ -286,6 +289,9 @@ const icons = {
   Layers,
   RotateCcw,
   Copy,
+  PawPrint,
+  RefreshCw,
+  ChartNoAxesCombined,
 };
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -353,6 +359,14 @@ const nav = [
   ["vault", "Vault", "ShieldCheck"],
   ["tools", "Tools", "LayoutGrid"],
 ];
+const pageTitles = {
+  home: "Today",
+  find: "Explore support",
+  plan: "Your plan",
+  vault: "Local document vault",
+  tools: "Tools and services",
+  family: "UK family guide",
+};
 const modes = ["System", "Light", "Dark"],
   periods = [
     "All",
@@ -522,7 +536,7 @@ function familyPage() {
         return row("guide:" + k + ":" + (p?.id || ""), t.title, t.why, t.icon);
       })
       .join("");
-  const intro = `<div class="space section"><h2>UK family guide</h2>${btn("profile", regions[r], "MapPin", "pill")}</div>`;
+  const intro = `<div class="space section">${btn("profile", regions[r], "MapPin", "pill")}</div>`;
   if (r > 3)
     return (
       intro +
@@ -2495,7 +2509,8 @@ function home() {
 function render() {
   if (locked) return;
   document.body.classList.remove("entering");
-  document.title = "Equora · Personal workspace";
+  const pageTitle = pageTitles[page] || "Page unavailable";
+  document.title = `${pageTitle} · Equora`;
   theme();
   stop();
   $("header").innerHTML =
@@ -2514,11 +2529,11 @@ function render() {
   if (page === "family") body = familyPage();
   if (page === "find")
     body =
-      section("Explore support", "profile", "Edit profile") +
+      `<div class="space section">${btn("profile", "Edit profile", "", "link")}</div>` +
       `<p>${regions[data.region]} · ${data.roles.map((i) => roles[i]).join(" / ")}</p><p>Suggestions only. Check current rules with each provider.</p>${data.region <= 3 ? '<div class="chips">' + btn("family", "Family guide", "UsersRound") + btn("public", "GOV.UK search", "Search") + btn("district", "Find my council", "MapPin") + "</div>" : ""}<input id="filter" type="search" aria-label="Filter services" placeholder="Search public services" value="${safe(filter)}"><div id="matches"></div>`;
   if (page === "plan")
     body =
-      section("Your plan", "new", "＋ Add") +
+      `<div class="space section">${btn("new", "＋ Add", "", "link")}</div>` +
       row(
         "living:diary",
         "Family calendar",
@@ -2547,7 +2562,6 @@ function render() {
       btn("ics", "Export plan to calendar", "CalendarDays", "secondary");
   if (page === "vault")
     body =
-      section("Local vault") +
       (persistent()
         ? `<p>Stored encrypted on this device. Files are never sent to a model. Use test documents only in this preview.</p><div class="grid quick">${tile("upload", "Upload", "FileText") + tile("scan", "Camera", "Camera", "blue") + tile("readqr", "Check QR", "QrCode", "purple")}</div>` +
           card(
@@ -2589,7 +2603,13 @@ function render() {
       card(
         `<p>${persistent() ? "Encrypted workspace" : "Temporary session"} · ${native ? "Mobile" : "Browser"} · ${data.offline ? "External links blocked" : "Links require confirmation"}</p>`,
       );
-  main.innerHTML = page === "home" ? home() : `<div class="page">${body}</div>`;
+  const knownPage = Object.hasOwn(pageTitles, page);
+  if (!knownPage) {
+    body = card("<p>This page is not available in this build. Your saved workspace is unchanged.</p>" + go("home", "Return to Today", "House"));
+  }
+  main.innerHTML = page === "home"
+    ? home()
+    : `<div class="page"><h1>${safe(pageTitle)}</h1>${body}</div>`;
   if (page === "find") results();
   if (page === "home") {
     drawWatch();
@@ -3178,7 +3198,9 @@ function familyActions(x) {
   );
 }
 let hmrcPending, taxRequest;
-const DeviceTools = registerPlugin("DeviceTools");
+// extras.js already registers this native plugin; reuse that instance to avoid
+// duplicate Capacitor registration warnings at startup.
+const DeviceTools = device;
 const hmrcRedirect = "urn:ietf:wg:oauth:2.0:oob";
 const taxYearFrom = "2026-04-06", taxYearTo = "2027-04-05";
 const hmrcApiRequest = (request) => {
@@ -3417,6 +3439,77 @@ async function checkTaxUpdates() {
           .join("")
       : "<p>HMRC updates unavailable. Open the changelog below.</p>");
 }
+function onsUpdates() {
+  if (!ukFor(data.region) || locked) return;
+  modal(
+    "ONS household costs",
+    data.offline
+      ? "<p>External connections are off. Enable them in Settings to check the latest ONS releases.</p>" + btn("settings", "Settings", "Settings") + backLife("tax")
+        : "<p>Read the latest official UK inflation and average-earnings release summaries. These are national statistics, not a personal cost-of-living estimate or an eligibility decision.</p>" +
+        btn("onsRefresh", "Check ONS releases", "RefreshCw", "primary") +
+        '<div id="onsResults" role="status" aria-live="polite"></div>' +
+        go("onsPrices", "Open ONS inflation release", "ExternalLink") +
+        go("onsEarnings", "Open ONS average earnings release", "ExternalLink") + backLife("tax"),
+  );
+}
+async function checkOnsUpdates() {
+  const out = dialog.querySelector("#onsResults");
+  if (!out || data.offline || locked || !ukFor(data.region)) return;
+  const button = dialog.querySelector('[data-a="onsRefresh"]');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+  taxRequest?.abort();
+  const controller = (taxRequest = new AbortController());
+  out.textContent = "Checking official ONS releases…";
+  try {
+    const results = await refreshOns({
+      enabled: true,
+      request: async (url, options) => {
+        if (native) {
+          const response = await CapacitorHttp.get({
+            url, responseType: "text", disableRedirects: true,
+            connectTimeout: 5000, readTimeout: 8000,
+          });
+          const body = typeof response.data === "string" ? response.data : JSON.stringify(response.data);
+          return { ok: response.status === 200, text: async () => body };
+        }
+        if (!feedCapable()) throw Error("Use Equora mobile or the local preview feed to retrieve ONS data.");
+        const key = url.includes("/consumerpriceinflation/") ? "prices" : "earnings";
+        return fetch("/ons/" + key, { ...options, headers: { "X-Equora": "feed" } });
+      },
+      signal: controller.signal,
+    });
+    if (!out.isConnected || locked || data.offline || controller.signal.aborted) return;
+    out.replaceChildren();
+    const checked = document.createElement("p");
+    checked.innerHTML = "<small>Checked " + safe(new Date().toLocaleString("en-GB")) + " · ONS national statistics · public release summaries</small>";
+    out.append(checked);
+    results.forEach((result, index) => {
+      const source = index === 0 ? "inflation" : "average earnings";
+      const article = document.createElement("article");
+      article.className = "card";
+      if (result.status !== "fulfilled") {
+        article.innerHTML = "<h3>ONS " + source + " update unavailable</h3><p>Open the official release below to check current information.</p>";
+      } else {
+        const release = result.value;
+        article.innerHTML = "<h3>" + safe(release.title) + "</h3>" +
+          "<p>Release date: " + safe(release.releaseDate || "Not stated") +
+          (release.nextRelease ? " · Next release: " + safe(release.nextRelease) : "") + "</p>" +
+          "<ul>" + release.points.map((point) => "<li>" + safe(point) + "</li>").join("") + "</ul>";
+      }
+      article.insertAdjacentHTML("beforeend", btn(
+        index === 0 ? "onsPrices" : "onsEarnings",
+        "Verify on the ONS website",
+        "ExternalLink",
+        "secondary",
+      ));
+      out.append(article);
+    });
+    paint();
+  } finally {
+    if (button?.isConnected) button.disabled = false;
+  }
+}
 function life(x) {
   const title = skills.find((v) => v[0] === x)?.[1],
     uk = ukFor(data.region);
@@ -3473,6 +3566,7 @@ function life(x) {
     familyActions(x) +
     (x === "tax" && uk
       ? row("hmrcWorkspace", "HMRC and business tax", "Connect sandbox · VAT · Income Tax · filing deadlines", "Landmark") +
+        row("onsUpdates", "ONS household costs", "Official inflation and earnings releases", "ChartNoAxesCombined") +
         row(
           "hmrcUpdates",
           "HMRC updates",
@@ -4178,6 +4272,10 @@ async function action(code) {
     }
     case "hmrcUpdates": return taxUpdates();
     case "hmrcRefresh": return checkTaxUpdates();
+    case "onsUpdates": return onsUpdates();
+    case "onsRefresh": return checkOnsUpdates();
+    case "onsPrices": return externalPlace("https://www.ons.gov.uk/economy/inflationandpriceindices/bulletins/consumerpriceinflation/latest");
+    case "onsEarnings": return externalPlace("https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/bulletins/averageweeklyearningsingreatbritain/latest");
     case "hmrcAccount": return externalPlace(taxLogin);
     case "hmrcGuide": return externalPlace(guidance);
     case "hmrcLog": return externalPlace(changelog);
@@ -4776,6 +4874,7 @@ async function action(code) {
       close();
       return askChief(x);
   }
+  throw Error("This control is not available in the current Equora build. Return to Today or try another tool.");
 }
 async function handle(formEl) {
   const v = new FormData(formEl),
@@ -5403,6 +5502,7 @@ async function handle(formEl) {
       return;
     }
   }
+  throw Error("This control is not available in the current Equora build. Return to Today or try another tool.");
 }
 async function run(fn) {
   if (busy) return;

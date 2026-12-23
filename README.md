@@ -26,12 +26,15 @@ Equora helps people organise household tasks, find public-service information, t
 - **Household planning:** budgets, subscriptions, fuel records, family dates, reminders, deals and outings.
 - **Public-service discovery:** UK benefit, Jobcentre Plus and job-search routes, with local records and follow-up planning.
 - **Tax workspace (sandbox development):** HMRC-hosted OAuth sign-in, separate personal MTD Income Tax and business VAT reads, VAT obligation/liability summaries, reviewed nine-box VAT preparation, explicit declaration-gated submission, receipt history and reconciliation. Tax-agent access requires an Agent Services Account and client authorisation arranged directly with HMRC. Companies House account and confirmation-statement dates come from its official company profile API.
+- **ONS public releases:** on demand summaries from the official ONS consumer-price inflation and labour-market bulletins, including release dates and direct verification links. Equora sends no household details; the figures are national summaries, not a personal inflation or eligibility estimate. The older ONS beta data API is not used where its CPIH endpoint warns that it stopped updating.
 - **Safety and scam support:** suspicious-message guidance, manually saved caller labels, incident notes and urgent-help shortcuts.
 - **Documents and accessibility tools:** camera/file text recognition, QR checks, on-device speech input where supported, and optional offline translation where platform models are available.
 - **Per-profile companions:** choose from the Codex, Dewey, Fireball, Hoots, Rocky, Seedy, Stacky, BSOD and Null Signal companions for the workspace profile or each household profile, or hide the pet. Choices are encrypted when local saving is enabled.
 - **Local privacy controls:** encrypted vault, optional device authentication, user-controlled reminders and local-only records.
 
 The app can prepare editable enquiries and response text. A draft is not sent automatically. Provider links, availability, prices and eligibility must be checked with the source before action.
+
+The ONS feed is public, read-only and needs no account, API key or delegated authority. It runs only when the user requests a refresh with external access enabled, and sends requests only to the two fixed ONS bulletin URLs. If a release cannot be read or its structure changes, Equora reports that update as unavailable and links directly to ONS; it does not invent replacement figures.
 
 HMRC integration is sandbox-only and requires the developer’s own sandbox application credentials. Equora never requests a Government Gateway password. HMRC tax requests are gated on device fraud-prevention data; the mobile implementation has not been verified with HMRC’s fraud-prevention test API and must not be treated as production-compliant. Personal tax coverage is currently limited to the documented MTD Income Tax obligations endpoint; it is not a complete personal tax account. Companies House lookup needs an API key. Do not enter production secrets or real tax identifiers in this development build.
 
@@ -80,6 +83,24 @@ npm run build
 npm run dev
 ```
 
+### Browser UI checks
+
+The Python Playwright checks use an isolated virtual environment and Chromium:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m playwright install chromium
+.venv/bin/python test_pages.py
+.venv/bin/python test_ui.py
+.venv/bin/python test_offline_vault.py
+```
+
+Run other `test_*.py` flows the same way. `test_feeds.py` is an opt-in live
+public-offers check and binds `127.0.0.1:4726`; only run it when that port is
+free and the public feed requests are appropriate. Existing user services must
+not be stopped to make the test pass.
+
 For iOS, open `ios/App/App.xcworkspace` in Xcode after running `pod install` from `ios/App`. Select the existing development team and preserve the project bundle identifiers. Native installation needs an available signing profile. See [iPhone development notes](workstation/iPhone.md).
 
 For Android, open the `android` directory in Android Studio and use the included Gradle wrapper. Platform SDK or dependency downloads may be required. No signing material belongs in this repository.
@@ -88,7 +109,7 @@ Use fictional data while evaluating the development build. Do not install depend
 
 ## Verification snapshot
 
-The latest recorded local check for this source passed 62 Node tests, `npm run build`, and `git diff --check`. The single-file Vite output was 1.33 MB (397.96 kB gzip). These results do not certify physical-device acceptance, accessibility, current provider data, native notification delivery, or production readiness.
+The latest recorded local check passed 80 Node tests, the Playwright page sweep and representative browser workflows, `npm run build`, and `git diff --check`. The single-file Vite output was 1.37 MB (410.38 kB gzip). The Android debug build installed and launched on the emulator. The live offers browser test was not run because the existing local offers service owns its required port. These results do not certify physical-device acceptance, full accessibility, current provider data, native notification delivery, or production readiness.
 
 See the dated [quality and acceptance records](docs/quality/) for scope, evidence and unresolved checks. Before relying on a capability, verify it on the intended platform and with the relevant source or provider.
 
