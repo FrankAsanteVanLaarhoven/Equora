@@ -25,6 +25,8 @@ Equora helps people organise household tasks, find public-service information, t
 
 - **Household planning:** budgets, subscriptions, fuel records, family dates, reminders, deals and outings.
 - **Public-service discovery:** UK benefit, Jobcentre Plus and job-search routes, with local records and follow-up planning.
+- **Education, careers, housing and entitlements:** region-aware links to official services for funded courses, career advice, job and apprenticeship searches, benefit calculators, benefits guidance and homelessness/social-housing help. Course funding and benefits are not promised or calculated by Equora; the relevant authority or provider confirms eligibility.
+- **Chief of Bots:** user-started, foreground-only voice sessions route short English commands to Equora tools. On-device recognition is used where the OS supports it; Equora displays listening, command processing and response states and offers a persistent stop control. Voice stops on navigation, app backgrounding or workspace lock, and voice replies and transcripts remain in the current session only.
 - **Tax workspace (sandbox development):** HMRC-hosted OAuth sign-in, separate personal MTD Income Tax and business VAT reads, VAT obligation/liability summaries, reviewed nine-box VAT preparation, explicit declaration-gated submission, receipt history and reconciliation. Tax-agent access requires an Agent Services Account and client authorisation arranged directly with HMRC. Companies House account and confirmation-statement dates come from its official company profile API.
 - **ONS public releases:** on demand summaries from the official ONS consumer-price inflation and labour-market bulletins, including release dates and direct verification links. Equora sends no household details; the figures are national summaries, not a personal inflation or eligibility estimate. The older ONS beta data API is not used where its CPIH endpoint warns that it stopped updating.
 - **Safety and scam support:** suspicious-message guidance, manually saved caller labels, incident notes and urgent-help shortcuts.
@@ -92,6 +94,8 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m playwright install chromium
 .venv/bin/python test_pages.py
+.venv/bin/python test_voice.py
+.venv/bin/python test_opportunities.py
 .venv/bin/python test_ui.py
 .venv/bin/python test_offline_vault.py
 ```

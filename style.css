@@ -208,6 +208,55 @@ header,
   background: conic-gradient(#04c7a0, #0586ce, #9df6e8, #039b9d, #04c7a0);
   mask: radial-gradient(transparent 31%, black 54%, transparent 72%);
 }
+.voice-presence {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 440px;
+  min-height: 42px;
+  margin: 12px auto 4px;
+  padding: 8px 12px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
+}
+.voice-light {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sub);
+}
+.voice-copy { display: grid; gap: 2px; min-width: 0; flex: 1 }
+.voice-copy strong { font-size: .82rem }
+.voice-copy small { color: var(--sub); font-size: .75rem; overflow-wrap: anywhere }
+.voice-stop { flex: 0 0 auto; min-height: 36px; padding: 7px 10px; font-size: .78rem }
+.voice-presence[data-state="listening"] .voice-light { background: #13a678; box-shadow: 0 0 0 4px color-mix(in srgb,#13a678 18%,transparent) }
+.voice-presence[data-state="thinking"] .voice-light { background: #d39323; box-shadow: 0 0 0 4px color-mix(in srgb,#d39323 18%,transparent) }
+.voice-presence[data-state="speaking"] .voice-light { background: #4389e8; box-shadow: 0 0 0 4px color-mix(in srgb,#4389e8 18%,transparent) }
+body.voice-listening .orb::before,
+body.voice-thinking .orb::before,
+body.voice-speaking .orb::before {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  z-index: -1;
+  border: 2px solid color-mix(in srgb,var(--accent) 55%,transparent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: voicePulse 1.8s ease-in-out infinite;
+}
+body.voice-thinking .orb::before { animation-duration: .9s; border-color: #d39323 }
+body.voice-speaking .orb::before { animation-duration: 1.25s; border-color: #4389e8 }
+body.voice-listening .orb canvas { filter: drop-shadow(0 0 15px #17c99c99) }
+body.voice-thinking .orb canvas { filter: drop-shadow(0 0 15px #d3932388) }
+body.voice-speaking .orb canvas { filter: drop-shadow(0 0 15px #4389e888) }
+@keyframes voicePulse {
+  0%,100% { opacity: .35; transform: scale(.92) }
+  50% { opacity: .95; transform: scale(1.04) }
+}
 .eyebrow {
   font-size: 0.69rem;
   text-transform: uppercase;
@@ -593,6 +642,9 @@ input[type="color"] {
   * {
     transition: none !important;
   }
+  body.voice-listening .orb::before,
+  body.voice-thinking .orb::before,
+  body.voice-speaking .orb::before { animation: none !important; }
 }
 @media (max-width: 540px) {
   .hero {

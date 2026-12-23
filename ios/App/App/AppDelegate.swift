@@ -69,7 +69,7 @@ class EquoraBridge: CAPBridgeViewController {
 }
 
 @objc(DeviceTools)
-public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
+public class DeviceTools: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDelegate {
  public let identifier = "DeviceTools"
  public let jsName = "DeviceTools"
  public let pluginMethods: [CAPPluginMethod] = [
@@ -79,11 +79,13 @@ public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
   CAPPluginMethod(name:"socialLogin",returnType:CAPPluginReturnPromise),
   CAPPluginMethod(name:"greet",returnType:CAPPluginReturnPromise),
   CAPPluginMethod(name:"stopGreeting",returnType:CAPPluginReturnPromise),
-  CAPPluginMethod(name:"listen",returnType:CAPPluginReturnPromise)
+  CAPPluginMethod(name:"listen",returnType:CAPPluginReturnPromise),
+  CAPPluginMethod(name:"stopListening",returnType:CAPPluginReturnPromise)
  ]
  private var task: SFSpeechRecognitionTask?
  private let engine = AVAudioEngine()
  private var pending: CAPPluginCall?
+ private var speechCall: CAPPluginCall?
  private var recognizer: SFSpeechRecognizer?
  private var deadline: DispatchWorkItem?
 
@@ -140,11 +142,12 @@ public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
  private lazy var speaker: AVSpeechSynthesizer = {
   let engine = AVSpeechSynthesizer()
   engine.usesApplicationAudioSession = false
+  engine.delegate = self
   return engine
  }()
  @objc func greet(_ call: CAPPluginCall) {
   DispatchQueue.main.async {
-   guard UIApplication.shared.applicationState == .active, self.pending == nil,
+   guard UIApplication.shared.applicationState == .active, self.pending == nil, self.speechCall == nil,
          let text = call.getString("text"), text.count <= 180,
          let voice = AVSpeechSynthesisVoice(language: "en-GB") else {
     call.reject("English speech unavailable. Check device voice settings.")
@@ -153,14 +156,31 @@ public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
    self.speaker.stopSpeaking(at: .immediate)
    let message = AVSpeechUtterance(string: text)
    message.voice = voice
+   self.speechCall = call
    self.speaker.speak(message)
-   call.resolve()
   }
  }
  @objc func stopGreeting(_ call: CAPPluginCall) {
   DispatchQueue.main.async {
    self.speaker.stopSpeaking(at: .immediate)
+   let pending = self.speechCall
+   self.speechCall = nil
+   pending?.resolve()
    call.resolve()
+  }
+ }
+ public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+  DispatchQueue.main.async {
+   let pending = self.speechCall
+   self.speechCall = nil
+   pending?.resolve()
+  }
+ }
+ public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+  DispatchQueue.main.async {
+   let pending = self.speechCall
+   self.speechCall = nil
+   pending?.resolve()
   }
  }
  @objc func listen(_ call: CAPPluginCall) {
@@ -170,6 +190,12 @@ public class DeviceTools: CAPPlugin, CAPBridgedPlugin {
     guard granted else {call.reject("Microphone access required");return}
     DispatchQueue.main.async {self.start(call)}
    }
+  }
+ }
+ @objc func stopListening(_ call: CAPPluginCall) {
+  DispatchQueue.main.async {
+   if self.pending != nil { self.finish("") }
+   call.resolve()
   }
  }
  private func start(_ call: CAPPluginCall) {

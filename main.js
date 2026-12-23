@@ -1,5 +1,6 @@
 import {refreshPublic,guidance,changelog,taxLogin} from "./hmrc-public.mjs";
 import { refreshOns } from "./ons-public.mjs";
+import { opportunities, opportunityGroups, officialOpportunity } from "./opportunities.js";
 import {
   authorizationUrl,
   exchangeCode,
@@ -403,6 +404,12 @@ let data = {
   filter = "",
   period = "All",
   say = "",
+  voiceActive = false,
+  voiceRun = 0,
+  voiceState = "off",
+  voiceDetail = "Tap the Equora orb to start a private voice session.",
+  voiceTranscript = "",
+  browserRecognition = null,
   lastActive = Date.now(),
   busy = false;
 const lang = () => copy.find((c) => c[1] === data.language) || copy[0];
@@ -439,6 +446,34 @@ function toast(t) {
   el.textContent = t;
   timer = setTimeout(() => (el.textContent = ""), 3600);
 }
+function voiceStatusMarkup() {
+  const labels = {
+    off: "Voice off",
+    listening: "Listening",
+    thinking: "Working on your command",
+    speaking: "Equora is responding",
+  };
+  return `<div class="voice-presence" data-state="${voiceState}" role="status" aria-live="polite" aria-atomic="true"><span class="voice-light" aria-hidden="true"></span><span class="voice-copy"><strong>${labels[voiceState] || "Voice off"}</strong><small>${safe(voiceDetail)}${voiceTranscript ? " · Heard: “" + safe(voiceTranscript) + "”" : ""}</small></span>${voiceActive ? btn("voice", "Stop listening", "", "voice-stop") : ""}</div>`;
+}
+function setVoiceState(state, detail, transcript = voiceTranscript) {
+  voiceState = state;
+  voiceDetail = detail;
+  voiceTranscript = transcript;
+  for (const name of ["listening", "thinking", "speaking"])
+    document.body.classList.toggle("voice-" + name, state === name);
+  document.querySelectorAll(".voice-presence").forEach((element) => {
+    const replacement = document.createElement("template");
+    replacement.innerHTML = voiceStatusMarkup();
+    element.replaceWith(replacement.content.firstElementChild);
+  });
+  document.querySelectorAll('button.orb[data-a="voice"]').forEach((button) => {
+    button.setAttribute("aria-pressed", String(voiceActive));
+    button.setAttribute(
+      "aria-label",
+      voiceActive ? "Stop listening to Equora" : "Start a private voice conversation with Equora",
+    );
+  });
+}
 function fail(e) {
   const s = e.message || "Unable to finish this action";
   if (dialog.open && $(".error")) $(".error").textContent = s;
@@ -449,7 +484,7 @@ function modal(title, body) {
   taxRequest?.abort();
   clearGeo();
   window.speechSynthesis?.cancel();
-  dialog.innerHTML = `<div class="space"><h2>${safe(title)}</h2>${btn("close", "", "X", "circle", "Close")}</div>${body}<div class="error" role="alert"></div>`;
+  dialog.innerHTML = `<div class="space"><h2>${safe(title)}</h2>${btn("close", "", "X", "circle", "Close")}</div>${voiceActive ? voiceStatusMarkup() : ""}${body}<div class="error" role="alert"></div>`;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   paint();
@@ -1197,6 +1232,12 @@ function aid(k, y) {
     if (trusted[y]) return externalPlace("https://" + trusted[y]);
     return externalPlace("https://" + supportSites[y][1]);
   }
+  if (k === "official") {
+    if (locked || data.offline) throw Error("External connections are off.");
+    const item = officialOpportunity(regions[data.region], Number(y));
+    return externalPlace(item[3]);
+  }
+  if (k === "opportunities") return opportunityPanel();
   const call999 = go("aid:dial:emergency", "999 · Open phone", "Phone");
   const privacy =
     "<small>A call may appear in phone history. Quick hide covers this screen only. It does not erase activity or lock the app.</small>";
@@ -1212,7 +1253,8 @@ function aid(k, y) {
     row("aid:site:nhs", "NHS alcohol support", "Treatment and local services", "ExternalLink") + privacy + back);
   if (k === "jobs") return modal("Jobcentre and work support", quiet() +
     row("aid:site:jobcentre", "Contact Jobcentre Plus", "Appointments, claims and local office", "ExternalLink") +
-    row("aid:site:jobsearch", "Find a job", "Official GOV.UK service", "BriefcaseBusiness") + privacy + back);
+    row("aid:site:jobsearch", "Find a job", "Official GOV.UK service", "BriefcaseBusiness") +
+    btn("aid:opportunities", "Courses, careers, housing and entitlements", "GraduationCap", "secondary") + privacy + back);
   if (k === "risk") return modal("Safety check", quiet() +
     "<p>This check looks for a few explicit urgent phrases. It cannot predict suicide, understand context reliably or replace a trained person.</p>" +
     form("safetyCheck", '<label>Text to check<textarea name="text" rows="5" maxlength="2000" required></textarea></label>', "Check wording") +
@@ -1238,6 +1280,16 @@ function aid(k, y) {
     quiet() +
       `<div class="rescue">${call999}<p>Immediate danger, crime happening now or life-threatening illness? Call now. Do not wait for a map.</p>${row("aid:abuse", "I don’t feel safe", "Domestic abuse • silent 999 help", "ShieldCheck") + row("aid:medical", "Urgent medical help", "111 and Northern Ireland options", "Phone") + row("aid:wellbeing", "Mental health and suicide support", "Urgent and listening services", "HeartHandshake") + row("aid:substances", "Drug and alcohol support", "Confidential advice and treatment", "LifeBuoy") + row("aid:jobs", "Jobcentre and work support", "Benefits, appointments and job search", "BriefcaseBusiness") + callButton("police") + privacy}${locked ? "<p>Unlock to use location or save a record.</p>" : row("life:places", "Find my position", "Only if safe • no automatic sharing", "MapPin") + row("life:incident", "Report an incident", "Police and neighbourhood resources", "FileWarning")}</div>`,
   );
+}
+function opportunityPanel() {
+  const region = regions[data.region];
+  const items = opportunities[region];
+  if (!items) return modal("UK services unavailable", "<p>These official services cover England, Wales, Scotland and Northern Ireland. Change your region in Circumstances to view the right public services.</p>" + btn("profile", "Change region", "MapPin", "secondary"));
+  const body = opportunityGroups.map(([group, title]) => {
+    const rows = items.map((item, index) => item[0] === group ? row("aid:official:" + index, item[1], item[2], "ExternalLink") : "").join("");
+    return rows ? `<section><h3>${safe(title)}</h3>${rows}</section>` : "";
+  }).join("");
+  return modal("Courses, careers, housing and entitlements", "<p>Official starting points for " + safe(region) + ". Course funding and support depend on the course and your circumstances. Benefit calculators give estimates; only the relevant authority or provider can confirm an award or place.</p>" + body + "<p><small>Equora does not submit applications or determine eligibility. Check dates, costs, requirements and any requested payment details with the official provider before applying.</small></p>");
 }
 const embedKey = import.meta.env.VITE_MAPS_EMBED_KEY;
 let geo = null;
@@ -2496,7 +2548,7 @@ function livingAction(a, x, y) {
 function home() {
   let open = sorted().filter((x) => !x.done),
     matches = match(data).filter((s) => s.reasons.length);
-  return `<div class="split"><div><div class="hero"><button class="orb" data-a="voice" aria-label="Talk to Equora"><canvas></canvas></button><div class="eyebrow">Equora &nbsp; / &nbsp; ${data.offline ? "On device" : "Links enabled"}</div>${companionBadge("self")}<h1>${lang()[7]}</h1></div>${ask()}
+  return `<div class="split"><div><div class="hero"><button class="orb" data-a="voice" aria-label="Start a private voice conversation with Equora" aria-pressed="false"><canvas></canvas></button><div class="eyebrow">Equora &nbsp; / &nbsp; ${data.offline ? "On device" : "Links enabled"}</div>${companionBadge("self")}<h1>${lang()[7]}</h1>${voiceStatusMarkup()}</div>${ask()}
  ${emergencyButtons()}<div class="grid quick">${tile("find", lang()[8], "Compass") + tile("new", lang()[9], "Bell", "blue") + tile("scan", lang()[10], "ScanLine", "purple")}</div></div>
  <div><div id="watchResult"></div>${row("living:cash", "Monthly budget", fmt(totals(entries(), today6().slice(0, 7)).remaining) + " planned balance", "Wallet") + row("living:offer", "Deals & outings", "Groceries, family activities and gyms", "ShoppingBag") + section("Your next steps", "cases", "Applications")}
  <div class="card feature"><h2>${matches.length ? matches.length + " possible matches" : "Find support for you"}</h2><p>${matches.length ? "Review your circumstances against official guidance." : "Check benefits, discounts and grants in " + regions[data.region] + "."}</p>${btn(matches.length ? "find" : "profile", matches.length ? "Review matches" : "Check my profile", "ArrowRight")}</div>
@@ -2530,7 +2582,7 @@ function render() {
   if (page === "find")
     body =
       `<div class="space section">${btn("profile", "Edit profile", "", "link")}</div>` +
-      `<p>${regions[data.region]} · ${data.roles.map((i) => roles[i]).join(" / ")}</p><p>Suggestions only. Check current rules with each provider.</p>${data.region <= 3 ? '<div class="chips">' + btn("family", "Family guide", "UsersRound") + btn("public", "GOV.UK search", "Search") + btn("district", "Find my council", "MapPin") + "</div>" : ""}<input id="filter" type="search" aria-label="Filter services" placeholder="Search public services" value="${safe(filter)}"><div id="matches"></div>`;
+      `<p>${regions[data.region]} · ${data.roles.map((i) => roles[i]).join(" / ")}</p><p>Suggestions only. Check current rules with each provider.</p>${data.region <= 3 ? '<div class="chips">' + btn("family", "Family guide", "UsersRound") + btn("public", "GOV.UK search", "Search") + btn("district", "Find my council", "MapPin") + btn("aid:opportunities", "Courses, work, housing & entitlements", "GraduationCap") + "</div>" : ""}<input id="filter" type="search" aria-label="Filter services" placeholder="Search public services" value="${safe(filter)}"><div id="matches"></div>`;
   if (page === "plan")
     body =
       `<div class="space section">${btn("new", "＋ Add", "", "link")}</div>` +
@@ -2710,13 +2762,13 @@ function editor(t = {}, seed = "", kind = "Reminder") {
   );
 }
 function stopGreeting() {
-  if (Capacitor.getPlatform() === "ios") device.stopGreeting().catch(() => {});
+  if (native) device.stopGreeting().catch(() => {});
   else window.speechSynthesis?.cancel();
 }
 async function greet() {
   if (document.hidden || locked) return;
   const text = greeting();
-  if (Capacitor.getPlatform() === "ios") return device.greet({ text });
+  if (native) return device.greet({ text });
   const speech = window.speechSynthesis;
   const voice = speech?.getVoices().find(v => v.localService && /^en-/i.test(v.lang));
   if (!voice) throw Error("No local English voice available. Install one in device settings.");
@@ -2743,7 +2795,10 @@ function welcomeBack() {
   }
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) stopGreeting();
+  if (document.hidden) {
+    stopGreeting();
+    if (voiceActive) stopVoice("Voice paused while Equora is in the background.");
+  }
 });
 const socialNames = { apple: "Apple", google: "Google", facebook: "Facebook" };
 let availableProviders = [];
@@ -3763,6 +3818,8 @@ async function askChief(q) {
   }
   const protect = protectionIntent(q);
   if (protect) return helpPanel(protect);
+  if (/free course|training|career|jobs?|benefits?|entitlement|homeless|housing help/i.test(q))
+    return opportunityPanel();
   if (!/^(remind|schedule|book|define|translate)/i.test(q)) {
     for (const [key, test] of Object.entries({
       fuel: /fuel|top.?up|odometer|petrol|diesel|mileage|mpg/i,
@@ -3849,62 +3906,160 @@ async function askChief(q) {
     `<div class="tag">${safe(q)}</div><p class="center">${say}</p>${list.slice(0, 6).map(sourceRow).join("")}${ask()}${btn("profile", "Adjust my profile", "UserRound", "secondary")}`,
   );
 }
-async function voice() {
-  stopGreeting();
-  if (native) {
-    modal(
-      "Listening…",
-      "<p>Offline English · speak a short command. Dismissing this window discards the result.</p>",
-    );
-    const view = dialog.firstElementChild;
-    try {
-      const { text } = await device.listen();
-      if (dialog.open && dialog.firstElementChild === view) {
-        close();
-        await askChief(text);
-      }
-    } catch (e) {
-      if (dialog.open) fail(e);
-    }
-    return;
-  }
-
-  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (
-    !R ||
-    !("processLocally" in R.prototype) ||
-    !R.available ||
-    (await R.available({ langs: ["en-GB"], processLocally: true }).catch(
+function browserSpeechRecognition() {
+  return window.SpeechRecognition || window.webkitSpeechRecognition;
+}
+async function localBrowserSpeechAvailable() {
+  const Recognition = browserSpeechRecognition();
+  return !!(
+    Recognition &&
+    "processLocally" in Recognition.prototype &&
+    Recognition.available &&
+    (await Recognition.available({ langs: ["en-GB"], processLocally: true }).catch(
       () => "unavailable",
-    )) !== "available"
-  )
+    )) === "available"
+  );
+}
+function listenInBrowser() {
+  return new Promise((resolve, reject) => {
+    const Recognition = browserSpeechRecognition();
+    if (!Recognition) return reject(Error("On-device speech recognition is unavailable."));
+    const recognition = new Recognition();
+    browserRecognition = recognition;
+    recognition.lang = "en-GB";
+    recognition.processLocally = true;
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    let settled = false;
+    recognition.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(Error("No speech recognised"));
+      }
+    };
+    recognition.onresult = (event) => {
+      if (settled) return;
+      settled = true;
+      resolve(event.results[0][0].transcript);
+    };
+    recognition.onend = () => {
+      browserRecognition = null;
+      if (!settled) {
+        settled = true;
+        reject(Error("No speech recognised"));
+      }
+    };
+    try {
+      recognition.start();
+    } catch (error) {
+      settled = true;
+      browserRecognition = null;
+      reject(error);
+    }
+  });
+}
+function voiceReply(command) {
+  const q = command.toLowerCase();
+  if (/\b(999|111)\b|emergency|domestic abuse|unsafe at home|in danger/i.test(q))
+    return "I opened the safety guidance. Please read the on-screen instructions and contact emergency services directly if there is immediate danger.";
+  if (/\b(remind|schedule|book)\b/.test(q))
+    return "I opened a reminder form. Check the details and save it when you are ready.";
+  if (/budget|needs and wants|save money|savings goal/.test(q)) return "I opened your monthly budget.";
+  if (/fuel|top.?up|odometer|petrol|diesel|mileage|mpg/.test(q)) return "I opened your fuel log.";
+  if (/subscription|renewal/.test(q)) return "I opened your subscriptions.";
+  if (/deal|grocer|restaurant|eating out|kids activities|places to go/.test(q)) return "I opened deals and outings. Check each source for current prices and availability.";
+  if (/birthday|school run|family calendar|weekly activit/.test(q)) return "I opened your family calendar.";
+  if (/approval/.test(q)) return "I opened your approval queue. Review each proposed action before approving it.";
+  if (/deadline|renewal|import/.test(q)) return "I opened the deadline reader. Check each proposed date before saving it.";
+  if (/weather/.test(q)) return "I opened the weather tool.";
+  if (/currency|exchange rate/.test(q)) return "I opened the currency tool.";
+  if (/translate|interpret/.test(q)) return "I opened translation. Check the wording before sharing it.";
+  if (/define|dictionary|meaning/.test(q)) return "I opened the dictionary result.";
+  if (/free course|training|career|jobs?|benefits?|entitlement|homeless|housing help/i.test(q)) return "I opened official course, work, housing and entitlement starting points for your region.";
+  return "I opened the closest Equora tool. Review the information on screen before taking action.";
+}
+function speakAssistant(text) {
+  if (native) return device.greet({ text });
+  const speech = window.speechSynthesis;
+  const voice = speech?.getVoices().find((item) => item.localService && /^en-/i.test(item.lang));
+  if (!speech || !voice) return Promise.reject(Error("No local English speech voice is available."));
+  return new Promise((resolve, reject) => {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+    const timeout = setTimeout(() => {
+      speech.cancel();
+      reject(Error("Voice reply timed out."));
+    }, 12000);
+    utterance.onend = () => { clearTimeout(timeout); resolve(); };
+    utterance.onerror = () => { clearTimeout(timeout); reject(Error("Voice reply unavailable.")); };
+    speech.cancel();
+    speech.speak(utterance);
+  });
+}
+async function voiceSession(run) {
+  while (voiceActive && run === voiceRun) {
+    setVoiceState("listening", "Listening for a short on-device command. Tap Stop listening to pause.");
+    let transcript;
+    try {
+      transcript = native ? (await device.listen()).text : await listenInBrowser();
+    } catch (error) {
+      if (!voiceActive || run !== voiceRun) return;
+      if (/no speech|speech unavailable \((6|7)\)/i.test(error.message || "")) {
+        setVoiceState("listening", "I did not catch that. I am still listening; try a short command.");
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      stopVoice("Voice paused: " + (error.message || "microphone unavailable"));
+      return;
+    }
+    if (!voiceActive || run !== voiceRun) return;
+    transcript = String(transcript || "").trim().slice(0, 300);
+    if (!transcript) continue;
+    setVoiceState("thinking", "Understanding your command.", transcript);
+    try {
+      await askChief(transcript);
+      if (!voiceActive || run !== voiceRun) return;
+      setVoiceState("speaking", "Responding aloud and on screen.", transcript);
+      try {
+        await speakAssistant(voiceReply(transcript));
+      } catch {
+        setVoiceState("speaking", "The result is on screen; spoken reply is unavailable.", transcript);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    } catch (error) {
+      if (!voiceActive || run !== voiceRun) return;
+      setVoiceState("speaking", "I could not complete that request. Check the message on screen.", transcript);
+      try { await speakAssistant("I could not complete that request. Please check the message on screen."); } catch {}
+    }
+  }
+}
+function stopVoice(detail = "Voice off. Tap the Equora orb to start a private session.") {
+  voiceActive = false;
+  voiceRun++;
+  browserRecognition?.abort?.();
+  browserRecognition = null;
+  if (native) {
+    device.stopListening().catch(() => {});
+    device.stopGreeting().catch(() => {});
+  } else window.speechSynthesis?.cancel();
+  setVoiceState("off", detail, "");
+}
+async function voice() {
+  if (voiceActive) return stopVoice();
+  if (locked || document.hidden) return;
+  if (!native && !(await localBrowserSpeechAvailable()))
     return modal(
       "On-device speech",
       "<p>Offline English speech recognition is unavailable in this browser. Use the text field or your keyboard’s offline dictation. No audio has been sent.</p>" +
         btn("focus", "Type a request", "Pencil", "secondary"),
     );
-  const r = new R();
-  r.lang = "en-GB";
-  r.processLocally = true;
-  modal(
-    "Listening…",
-    "<p>Say “remind me tomorrow at 9 am” or “find broadband”.</p>" +
-      btn("close", "Cancel", "", "secondary"),
-  );
-  dialog.onclose = () => {
-    r.abort();
-    dialog.onclose = null;
-  };
-  r.onerror = () => {
-    if (dialog.open) fail(Error("Could not hear you. Try typing."));
-  };
-  r.onresult = (e) => {
-    if (dialog.open) {
-      close();
-      askChief(e.results[0][0].transcript).catch(fail);
-    }
-  };
-  r.start();
+  stopGreeting();
+  voiceActive = true;
+  voiceTranscript = "";
+  const run = ++voiceRun;
+  setVoiceState("listening", "Starting private on-device listening. Microphone access is required.");
+  void voiceSession(run);
 }
 async function pick(mode) {
   if (!persistent()) return setup();
@@ -4120,6 +4275,7 @@ async function action(code) {
   }
   if (a === "living" || a.endsWith("6")) return livingAction(a, x, y);
   if (nav.some((n) => n[0] === a)) {
+    if (voiceActive) stopVoice("Voice paused because you left the Today screen.");
     page = a;
     close();
     filter = "";
@@ -4429,6 +4585,7 @@ async function action(code) {
       close();
       return $("#ask input")?.focus();
     case "lock":
+      stopVoice("Voice paused while the workspace is locked.");
       await save(data);
       return location.reload();
     case "contact":
